@@ -1,5 +1,18 @@
 # AA24-25-Gruppo12
+Componenti del gruppo:
 
+Baselice Asia - 20049304
+
+Bistoncini Sara - 20050074
+
+Duratti Matteo - 20050372   <<<< NON E’ ISCRITTO SUL CORSO PISSIR NEL DIR
+
+Papa Marco Yuri - 20051241
+
+
+Quello che segue dovrà essere sostituito con una sintetica descrizione del vostro progetto
+e l'indicazione di come è strutturato il repository (dove si trova la documentazione, dove 
+il codice, dove le istruzioni per avviare i diversi componenti del vostro sistema) 
 
 
 ## Getting started
