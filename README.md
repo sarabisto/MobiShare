@@ -3,11 +3,9 @@
 
 ## Corso di laurea in informatica, polo formativo di Vercelli. 
 
-### MF0244 - PROGETTAZIONE E IMPLEMENTAZIONE DI SISTEMI SOFTWARE IN RETE AA2024/2025
+### MF0244 - PROGETTAZIONE E IMPLEMENTAZIONE DI SISTEMI SOFTWARE IN RETE aa2024/2025
 
-# AA24-25-Gruppo12
-
-## Componenti del gruppo:
+## Componenti del gruppo (GRUPPO 12):
 
 Baselice Asia - 20049304
 
