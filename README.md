@@ -7,18 +7,13 @@
 
 ## Componenti del gruppo (GRUPPO 12):
 
-Baselice Asia - 20049304
+- Baselice Asia - 20049304
 
-Bistoncini Sara - 20050074
+- Bistoncini Sara - 20050074
 
-Duratti Matteo - 20050372
+- Duratti Matteo - 20050372
 
-Papa Marco Yuri - 20051241
-
-
-Quello che segue dovrà essere sostituito con una sintetica descrizione del vostro progetto
-e l'indicazione di come è strutturato il repository (dove si trova la documentazione, dove 
-il codice, dove le istruzioni per avviare i diversi componenti del vostro sistema) 
+- Papa Marco Yuri - 20051241
 
 
 ## Used API
@@ -50,9 +45,9 @@ Clone the project
 
 ## Getting started
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+Quello che segue dovrà essere sostituito con una sintetica descrizione del vostro progetto
+e l'indicazione di come è strutturato il repository (dove si trova la documentazione, dove 
+il codice, dove le istruzioni per avviare i diversi componenti del vostro sistema) 
 
 ## Add your files
 
