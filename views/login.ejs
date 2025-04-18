@@ -1,0 +1,41 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-5 col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white text-center py-3">
+                    <h2><i class="bi bi-person-circle me-2"></i>Accedi</h2>
+                </div>
+                <div class="card-body p-4">
+                    <form action="/login" method="POST">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="email" name="email" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="password" name="password" required>
+                            <div class="mt-2 text-end">
+                                <a href="/reset-password" class="text-decoration-none">Password dimenticata?</a>
+                            </div>
+                        </div>
+                        <% if (locals.error) { %>
+                        <div class="alert alert-danger"><%= error %></div>
+                        <% } %>
+                        <% if (locals.success) { %>
+                        <div class="alert alert-success"><%= success %></div>
+                        <% } %>
+                        <button type="submit" class="btn btn-primary w-100">Accedi</button>
+                    </form>
+                    <div class="text-center mt-3">
+                        <p class="mb-0">Non hai un account? <a href="/register">Registrati</a></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%- include('partials/footer') %>
