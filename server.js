@@ -524,6 +524,14 @@ app.get('/products', (req, res) => {
     });
 });
 
+app.get('/rate', (req, res) => {
+    res.render('rate', {
+        title: 'MobiShare - Rate',
+        currentPage: 'rate',
+        user: req.user
+    });
+});
+
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
 });
