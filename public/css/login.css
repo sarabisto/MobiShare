@@ -11,12 +11,12 @@ body{
     font-style: normal;
 }
 
-  .inter-regular {
+.inter-regular {
     font-family: "Inter", sans-serif;
     font-optical-sizing: auto;
     font-weight: 100;
     font-style: normal;
-  }
+}
 
 .login-page {
     display: flex;
