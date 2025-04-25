@@ -4,6 +4,7 @@
 
 .navbar{
     background-color: #DAE6C4 !important;
+    box-shadow: 0px 4px 4px 0px rgba(0, 0, 0, 0.25);
 }
 
 .inter-regular {
@@ -15,6 +16,11 @@
 
 .navbar-brand{
     font-family: "Inter", sans-serif;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    margin-right: 2em;
 }
 
 .nav-l:active{
@@ -24,4 +30,8 @@
 
 .nav-l {
     border-radius: 0.5em !important;
+}
+
+.item{
+    padding-right: 0.5em;
 }

@@ -3,20 +3,20 @@
     <div class="container">
         <a class="navbar-brand" href="/">
             <img src="/images/logo.png" alt="Logo" class="logo-brand">
-            Mobishare
+            <div class="nav-brand-title">Mobishare</div>
         </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
-            <ul class="navbar-nav me-auto ms-auto">
-                <li class="nav-item">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'prodotti' ? 'active' : '' %>" href="/">Prodotti</a>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'tariffe' ? 'active' : '' %>" href="/">Tariffe</a>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'contatti' ? 'active' : '' %>" href="/">Contatti</a>
                 </li>
             </ul>
