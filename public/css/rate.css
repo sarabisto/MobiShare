@@ -6,6 +6,19 @@ body{
     background-color: #DAE6C4;
 }
 
+.itim-regular {
+    font-family: "Itim", cursive;
+    font-weight: 100;
+    font-style: normal;
+}
+
+.inter-regular {
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 100;
+    font-style: normal;
+}
+
 .container{
     flex: 1;
 }
@@ -19,9 +32,45 @@ body{
 }
 
 .rates{
-    width: 200px; /* Larghezza del rettangolo */
-    height: 300px; /* Altezza del rettangolo */
+    display: flex;
+    flex-direction: column;
+    width: 15rem; /* Larghezza del rettangolo */
+    height: 23rem; /* Altezza del rettangolo */
     background-color: white; /* Colore di sfondo */
     border-radius: 1em; /* Angoli arrotondati */
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); /* Ombra per un effetto migliore */
+}
+
+.rate-title{
+    font-size: 1.5rem;
+    font-family: 'Itim';
+    color:#000;
+    margin-left: 1rem;
+    margin-right: 1rem;
+    text-align: center;
+    margin-top:2rem;
+}
+
+.rate-list{
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    padding: 1rem; /* Spazio interno */
+    gap: 1rem; /* Spaziatura tra gli elementi */
+    
+}
+
+.rate-item{
+    list-style: none; /* Rimuove i puntini */
+    padding: 1em; /* Rimuove il padding predefinito */
+    margin: 0; /* Rimuove il margine predefinito */
+    text-align: center;
+    font-family: "Inter", sans-serif;
+}
+
+.rate-body{
+    margin-top: auto;
+    margin-bottom: auto;
 }
