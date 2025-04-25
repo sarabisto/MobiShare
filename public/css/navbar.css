@@ -1,0 +1,27 @@
+.logo-brand{
+    height: 5vh !important;
+}
+
+.navbar{
+    background-color: #DAE6C4 !important;
+}
+
+.inter-regular {
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 100;
+    font-style: normal;
+}
+
+.navbar-brand{
+    font-family: "Inter", sans-serif;
+}
+
+.nav-link:active{
+    background-color:white !important;
+    border-radius: 0.5em !important;
+}
+
+.nav-link {
+    border-radius: 0.5em !important;
+}

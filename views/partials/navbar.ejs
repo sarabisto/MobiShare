@@ -1,24 +1,24 @@
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+<link rel="stylesheet" href="/css/navbar.css">
+<nav class="navbar navbar-expand-lg ">
     <div class="container">
         <a class="navbar-brand" href="/">
-            <i class="bi bi-bicycle me-2"></i>Mobishare
+            <img src="/images/logo.png" alt="Logo" class="logo-brand">
+            Mobishare
         </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
-            <ul class="navbar-nav me-auto">
+            <ul class="navbar-nav me-auto ms-auto">
                 <li class="nav-item">
-                    <a class="nav-link <%= currentPage === 'home' ? 'active' : '' %>" href="/">Home</a>
+                    <a class="nav-link <%= currentPage === 'prodotti' ? 'active' : '' %>" href="/">Prodotti</a>
                 </li>
-                <% if (user) { %>
-                    <li class="nav-item">
-                        <a class="nav-link <%= currentPage === 'vehicles' ? 'active' : '' %>" href="/vehicles">Veicoli Disponibili</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link <%= currentPage === 'my-rides' ? 'active' : '' %>" href="/my-rides">Le Mie Corse</a>
-                    </li>
-                <% } %>
+                <li class="nav-item">
+                    <a class="nav-link <%= currentPage === 'tariffe' ? 'active' : '' %>" href="/">Tariffe</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link <%= currentPage === 'contatti' ? 'active' : '' %>" href="/">Contatti</a>
+                </li>
             </ul>
             <ul class="navbar-nav">
                 <% if (user) { %>
