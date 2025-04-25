@@ -1,63 +1,67 @@
 <%- include('partials/header') %>
-
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/register.css">
-<div class="container">
-    <div class="div-titolo">
-        <h1>MobiShare</h1>
-        <h5>Servizio di mobilità sostenibile</h5>
-    </div>
-    <div class="div-login">
-        <div class="card shadow login-card">
-            <div class="login-header">
-                <h2>Registrati</h2>
-            </div>
-            <div class="card-body p-4">
-                <form action="/register" method="POST">
-                    <div class="mb-3">
-                        <label for="name" class="form-label">Nome completo</label>
-                        <input type="text" class="form-control <%= locals.errors && errors.name ? 'is-invalid' : '' %>" 
-                            id="name" name="name" required value="<%= locals.formData ? formData.name : '' %>">
-                        <% if (locals.errors && errors.name) { %>
-                            <div class="invalid-feedback"><%= errors.name %></div>
+<div class="pagina-registrazione">
+    <div class="container">
+        <div class="div-titolo">
+            <h1 class="titolo">MobiShare</h1>
+            <h5 class="sub-titolo">Servizio di mobilità sostenibile</h5>
+        </div>
+        <div class="div-login">
+            <div class="card shadow login-card">
+                <div class="login-header">
+                    <h2>Registrati</h2>
+                </div>
+                <div class="card-body p-4">
+                    <form action="/register" method="POST">
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Nome completo</label>
+                            <input type="text" class="form-control <%= locals.errors && errors.name ? 'is-invalid' : '' %>" 
+                                id="name" name="name" required value="<%= locals.formData ? formData.name : '' %>">
+                            <% if (locals.errors && errors.name) { %>
+                                <div class="invalid-feedback"><%= errors.name %></div>
+                            <% } %>
+                        </div>
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email</label>
+                            <input type="email" class="form-control <%= locals.errors && errors.email ? 'is-invalid' : '' %>" 
+                                id="email" name="email" required value="<%= locals.formData ? formData.email : '' %>">
+                            <% if (locals.errors && errors.email) { %>
+                                <div class="invalid-feedback"><%= errors.email %></div>
+                            <% } %>
+                        </div>
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <input type="password" class="form-control <%= locals.errors && errors.password ? 'is-invalid' : '' %>" 
+                                id="password" name="password" required minlength="8">
+                            <div class="form-text">La password deve contenere almeno 8 caratteri.</div>
+                            <% if (locals.errors && errors.password) { %>
+                                <div class="invalid-feedback"><%= errors.password %></div>
+                            <% } %>
+                        </div>
+                        <div class="mb-3">
+                            <label for="confirmPassword" class="form-label">Conferma Password</label>
+                            <input type="password" class="form-control <%= locals.errors && errors.confirmPassword ? 'is-invalid' : '' %>" 
+                                id="confirmPassword" name="confirmPassword" required minlength="8">
+                            <% if (locals.errors && errors.confirmPassword) { %>
+                                <div class="invalid-feedback"><%= errors.confirmPassword %></div>
+                            <% } %>
+                        </div>
+                        <% if (locals.generalError) { %>
+                            <div class="alert alert-danger"><%= generalError %></div>
                         <% } %>
-                    </div>
-                    <div class="mb-3">
-                        <label for="email" class="form-label">Email</label>
-                        <input type="email" class="form-control <%= locals.errors && errors.email ? 'is-invalid' : '' %>" 
-                            id="email" name="email" required value="<%= locals.formData ? formData.email : '' %>">
-                        <% if (locals.errors && errors.email) { %>
-                            <div class="invalid-feedback"><%= errors.email %></div>
+                        <% if (locals.success) { %>
+                            <div class="alert alert-success"><%= success %></div>
                         <% } %>
+                        <div class="button-register">
+                            <button type="submit" class="btn btn-primary">Registrati</button>
+                        </div>
+                    </form>
+                    <div class="text-center mt-3">
+                        <p class="mb-0">Hai già un account? <a href="/login">Accedi</a></p>
                     </div>
-                    <div class="mb-3">
-                        <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control <%= locals.errors && errors.password ? 'is-invalid' : '' %>" 
-                            id="password" name="password" required minlength="8">
-                        <div class="form-text">La password deve contenere almeno 8 caratteri.</div>
-                        <% if (locals.errors && errors.password) { %>
-                            <div class="invalid-feedback"><%= errors.password %></div>
-                        <% } %>
-                    </div>
-                    <div class="mb-3">
-                        <label for="confirmPassword" class="form-label">Conferma Password</label>
-                        <input type="password" class="form-control <%= locals.errors && errors.confirmPassword ? 'is-invalid' : '' %>" 
-                            id="confirmPassword" name="confirmPassword" required minlength="8">
-                        <% if (locals.errors && errors.confirmPassword) { %>
-                            <div class="invalid-feedback"><%= errors.confirmPassword %></div>
-                        <% } %>
-                    </div>
-                    <% if (locals.generalError) { %>
-                        <div class="alert alert-danger"><%= generalError %></div>
-                    <% } %>
-                    <% if (locals.success) { %>
-                        <div class="alert alert-success"><%= success %></div>
-                    <% } %>
-                    <div class="button-register">
-                        <button type="submit" class="btn btn-primary">Registrati</button>
-                    </div>
-                </form>
-                <div class="text-center mt-3">
-                    <p class="mb-0">Hai già un account? <a href="/login">Accedi</a></p>
                 </div>
             </div>
         </div>
