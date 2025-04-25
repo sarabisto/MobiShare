@@ -1,5 +1,6 @@
 body{
-   background-color: #DAE6C4;
+    background: url('../images/reset_password.png') no-repeat center center fixed;
+    background-size: cover;
 }
 .card {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
