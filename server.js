@@ -163,7 +163,8 @@ app.get('/', (req, res) => {
     res.render('index', {
         title: 'MobiShare - Home',
         currentPage: 'home',
-        user: req.user
+        user: req.user,
+        userType: 'gestore'
     });
 });
 
