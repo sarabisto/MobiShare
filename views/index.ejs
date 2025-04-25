@@ -1,49 +1,70 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
-
+<link rel="stylesheet" href="/css/index.css">
+<div class="full-page-background">
+    <img src="/images/bike_image.png" alt="Mobilità urbana condivisa" class="background-image">
+</div>
 <div class="container mt-4">
+    
     <div class="row">
-        <div class="col-lg-6">
-            <h1>Benvenuto su Mobishare</h1>
-            <p class="lead">La piattaforma di mobilità condivisa ecosostenibile per i tuoi spostamenti in città.</p>
-            <p>Accedi al tuo account o registrati per iniziare a utilizzare i nostri veicoli.</p>
+        <div class="col-lg-12">
+            <h1 class="testo">Benvenuto su Mobishare</h1>
             <div id="home-cta" class="mt-4">
             </div>
         </div>
-        <div class="col-lg-6">
-            <img src="/img/mobility.jpg" alt="Mobilità urbana condivisa" class="img-fluid rounded shadow-sm">
+        <div class="col-lg-12">
+            
         </div>
     </div>
 
-    <div class="row mt-5">
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body text-center">
-                    <i class="bi bi-bicycle fs-1 text-primary mb-3"></i>
-                    <h3>Varie tipologie di veicoli</h3>
-                    <p>Scegli tra biciclette, monopattini elettrici e auto elettriche per ogni tua esigenza.</p>
+    <div class="row mt-5 justify-content-center">
+        <div class="card col-md-12 custom-card">
+            <div class="card-body p-0">
+                <div class="row h-100 g-0"> 
+                    <div class="col-md-6 d-flex flex-column justify-content-between p-4 bordo">
+                        <div>
+                            <i class="fs-1 text-primary mb-3"></i>
+                            <h3 class="box">credito attuale:</h3>
+                            <button class="btn btn-success button">ricarica</button>
+                            <h3 class="box">storico corso recenti:</h3>
+                           
+                        </div>
+                        <div class="mt-auto"> <!-- mt-auto lo spinge in fondo -->
+                            <button class="btn btn-success button">avvia corsa</button>
+                        </div>
+                    </div>
+                    
+                
+                    <div class="col-md-6 p-4">
+                
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body text-center">
-                    <i class="bi bi-geo-alt fs-1 text-primary mb-3"></i>
-                    <h3>Trova veicoli vicino a te</h3>
-                    <p>Usa la mappa per trovare il veicolo più vicino alla tua posizione.</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body text-center">
-                    <i class="bi bi-currency-euro fs-1 text-primary mb-3"></i>
-                    <h3>Paghi solo quello che usi</h3>
-                    <p>Nessun abbonamento, paga solo per il tempo effettivo di utilizzo.</p>
+    </div>
+
+    <div class="row mt-5 justify-content-center">
+        <div class="card col-md-12 custom-card-2 gran-box-2"> <!-- Altezza ridotta -->
+            <div class="card-body p-0">
+                <div class="row g-0" style="height: 100%;"> <!-- Rimosso h-100 -->
+                    <!-- Sezione sinistra -->
+                    <div class="col-md-6 d-flex flex-column p-4 bordo-2">
+                        <div>
+                            <i class="fs-1 text-primary mb-3"></i>
+                            <h3>punti fedeltà:</h3>
+                        </div>
+                    </div>
+                    
+                    <!-- Sezione destra -->
+                    <div class="col-md-6 p-4" style="height: 100%;">
+                        <i class="fs-1 text-primary mb-3"></i>
+                        <h3>status:</h3>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<%- include('partials/footer') %>
+
+
