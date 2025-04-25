@@ -1,5 +1,6 @@
 body {
-    background-color: #edf4ec;
+    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     display:flex;
     flex-direction: column;
@@ -12,8 +13,9 @@ body {
 
 .prodotti-title {
     font-family: 'Itim', cursive;
-    color: #2f4538;
+    color: #000;
     font-size: 2.5rem;
+    margin-top: 1.5rem;
 }
 
 .card {
@@ -27,9 +29,9 @@ body {
 }
 
 .card-img-top {
-    max-height: 150px;
+    max-height: 350px;
     object-fit: contain;
-    border-radius: 1rem;
+    border-radius: 0.5rem;
 }
 
 .prodotto-descrizione {
