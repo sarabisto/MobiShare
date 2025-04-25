@@ -516,6 +516,14 @@ app.get('/api/vehicles', async (req, res) => {
     }
 });
 
+app.get('/products', (req, res) => {
+    res.render('products', {
+        title: 'MobiShare - Prodotto',
+        currentPage: 'products',
+        user: req.user
+    });
+});
+
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
 });
