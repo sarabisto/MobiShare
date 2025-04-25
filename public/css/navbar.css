@@ -17,11 +17,11 @@
     font-family: "Inter", sans-serif;
 }
 
-.nav-link:active{
+.nav-l:active{
     background-color:white !important;
     border-radius: 0.5em !important;
 }
 
-.nav-link {
+.nav-l {
     border-radius: 0.5em !important;
 }
