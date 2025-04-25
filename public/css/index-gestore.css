@@ -2,12 +2,7 @@
 
     height: 50px;
     width: 200px;
-    
-}
-.button-gestore-2{
-
-    margin-right: 10px;
-    height: 50px;
-    width: 200px;
-    
+    background-color:#aac994;
+    color: black;
+    border-color: #aac994;
 }
