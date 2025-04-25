@@ -1,11 +1,15 @@
-
+body{
+   background-color: #DAE6C4;
+}
 .card {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     border-radius: 1.3em;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
     border: none;
-    max-width: 1000px;
-    width: 200%;
+}
+
+.div-reset{
+    width: 100%;
 }
 
 .itim-regular {
@@ -24,7 +28,6 @@
 .title {
     font-family: 'Itim';
     font-size: 2rem !important;
-    font-weight: 400 !important;
     color: #000;
     margin-bottom: 1rem;
 }
