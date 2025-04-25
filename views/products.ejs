@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+
+<!-- Font & CSS -->
+<link rel="stylesheet" href="/css/prodotti.css">
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+
+<div class="container prodotti-page text-center my-5">
+    <h1 class="prodotti-title mb-4">I nostri mezzi</h1>
+    <div class="row justify-content-center g-4">
+        <div class="col-12 col-sm-6 col-md-4">
+            <div class="card h-100 shadow rounded-4">
+                <img src="/images/bici_elettrica.png" class="card-img-top p-3" alt="Bici elettrica">
+                <div class="card-body">
+                    <p class="card-text prodotto-descrizione">Bicicletta elettrica leggera e veloce</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-md-4">
+            <div class="card h-100 shadow rounded-4">
+                <img src="/images/monopattino.png" class="card-img-top p-3" alt="Monopattino elettrico">
+                <div class="card-body">
+                    <p class="card-text prodotto-descrizione">Monopattino elettrico pieghevole</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-md-4">
+            <div class="card h-100 shadow rounded-4">
+                <img src="/images/bici.png" class="card-img-top p-3" alt="Bici muscolare">
+                <div class="card-body">
+                    <p class="card-text prodotto-descrizione">Bicicletta muscolare classica e comoda</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<%- include('partials/footer') %>

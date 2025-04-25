@@ -1,0 +1,39 @@
+body {
+    background-color: #edf4ec;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display:flex;
+    flex-direction: column;
+    height:100vh;
+    margin: 0;
+}
+.container{
+    flex:1;
+}
+
+.prodotti-title {
+    font-family: 'Itim', cursive;
+    color: #2f4538;
+    font-size: 2.5rem;
+}
+
+.card {
+    border: none;
+    background-color: #fff;
+    transition: transform 0.2s ease;
+}
+
+.card:hover {
+    transform: scale(1.03);
+}
+
+.card-img-top {
+    max-height: 150px;
+    object-fit: contain;
+    border-radius: 1rem;
+}
+
+.prodotto-descrizione {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.95rem;
+    color: #333;
+}

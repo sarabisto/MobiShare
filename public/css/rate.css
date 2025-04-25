@@ -1,0 +1,27 @@
+body{
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    margin: 0;
+    background-color: #DAE6C4;
+}
+
+.container{
+    flex: 1;
+}
+
+.container-rates{
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    height: 100%;
+
+}
+
+.rates{
+    width: 200px; /* Larghezza del rettangolo */
+    height: 300px; /* Altezza del rettangolo */
+    background-color: white; /* Colore di sfondo */
+    border-radius: 1em; /* Angoli arrotondati */
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); /* Ombra per un effetto migliore */
+}
