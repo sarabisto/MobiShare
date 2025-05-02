@@ -1,14 +1,11 @@
 .button-gestore{
-
     height: 50px;
     width: 200px;
     background-color:#aac994;
     color: black;
     border-color: #aac994;
 }
-.card-box {   
-    background-color: rgba(255, 255, 255, 0.6) !important;
-}
+
 .boxes{
     height: 100%;
 }
@@ -16,5 +13,10 @@
     max-width: 1050px; /* Limita la larghezza massima */
     border-radius: 8px;
     max-height: 300px;
-    margin-top: 100px;
+    height: 100%;
+    background-color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.div-dashboard-gestore{
+    justify-items: center;
 }
