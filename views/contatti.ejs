@@ -3,19 +3,35 @@
 <link rel="stylesheet" href="/css/index.css">
 <link rel="stylesheet" href="/css/index-gestore.css">
 <link rel="stylesheet" href="/css/contatti.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=call" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+
 
 <div class="row justify-content-center mt-5">
     <div class="col-md-6">
-        <div class="card bg-success text-white py-5 px-4 box">
+        <div class="text-dark py-5 px-4 box"> <!-- Cambiato text-white in text-dark -->
+            <!-- Titolo centrato -->
             <h1 class="text-center mb-4">Contattaci</h1>
             
             <!-- Icona e numero allineati a sinistra -->
-            <div class="d-flex align-items-start">  <!-- allineamento a sinistra -->
-                <span class="material-symbols-outlined fs-1 me-3">
-                    call
-                </span>
-                <h2 class="mb-0">202020</h2>
+            <div class="telefono mb-3">  <!-- Aggiunto mb-3 per spazio tra elementi -->
+                <div class="d-flex align-items-center">
+                    <i class="material-icons icone text-dark">call</i> <!-- Aggiunto text-dark -->
+                    <h2 class="mb-0 ms-2">0123 456789</h2> <!-- Aggiunto ms-2 per margine -->
+                </div>    
+            </div>
+
+            <div class="telefono mb-3">
+                <div class="d-flex align-items-center mail">
+                    <i class="material-icons icone text-dark">mail</i>
+                    <h2 class="mb-0 ms-2">info@mobishare.it</h2>
+                </div>
+            </div>
+
+            <div class="telefono">
+                <div class="d-flex align-items-center mail">
+                    <i class="material-icons icone text-dark">map</i>
+                    <h2 class="mb-0 ms-2">via Roma 1, 00100, Roma</h2>
+                </div>
             </div>
         </div>
     </div>

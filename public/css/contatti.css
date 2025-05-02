@@ -1,5 +1,21 @@
 .box{
+
+    margin-top: 150px;
     height: 500px;
     width: 1000px;
     align-items: center;
+    background-color: #aac994;
+}
+.telefono{
+
+    margin-left: 10px !important;
+    margin-top: 30px;
+}
+.icone{
+
+    font-size:48px !important;
+}
+.mail{
+
+    margin-top: 60px !important;
 }
