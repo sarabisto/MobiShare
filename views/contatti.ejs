@@ -2,12 +2,16 @@
 <%- include('partials/navbar') %>
 <link rel="stylesheet" href="/css/index.css">
 <link rel="stylesheet" href="/css/index-gestore.css">
+<link rel="stylesheet" href="/css/contatti.css">
 
 <div class="row justify-content-center mt-5">
-    <div class="col-md-6"> <!-- Colonne per controllare la larghezza -->
-        <div class="card bg-success text-white text-center py-4"> <!-- Box verde -->
-            <div class="card-body">
-                <h1 class="mb-0">Contattaci</h1> <!-- Testo centrato -->
+    <div class="col-md-6">
+        <div class="card bg-success text-white text-center py-5 px-4 box">
+            <div class="card bg-success text-white text-center p-5"> <!-- Aumentato padding con p-5 -->
+                <div class="card-body align-items-center"> <!-- Flexbox verticale -->
+                    <h1 class="mb-4">Contattaci</h1> <!-- Aggiunto margine inferiore -->
+                    <img src="/images/icona-telefono.jpg" alt="" class="telefono"> 
+                </div>
             </div>
         </div>
     </div>

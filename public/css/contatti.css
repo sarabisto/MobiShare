@@ -1,0 +1,19 @@
+.telefono {
+    width: auto;
+    height: 80px; /* Altezza fissa per l'icona */
+    margin-top: 50px;
+    
+}
+/* Stile personalizzato per il box */
+.custom-contact-box {
+    border-radius: 12px; /* Bordi più arrotondati */
+    box-shadow: 0 6px 12px rgba(0,0,0,0.15); /* Ombra più marcata */
+    transition: all 0.3s ease;
+}
+
+.box{
+
+    height: 500px;
+    width: 1000px;
+    align-items: center;
+}
