@@ -1,4 +1,3 @@
-const mqtt = require('mqtt');
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 const { verifyMqttAuth } = require('./mqtt-auth');
@@ -68,7 +67,6 @@ aedes.authorizePublish = (client, packet, callback) => {
 	const topic = packet.topic;
 	
 	if (topic.startsWith('mobishare/vehicles/') && topic.endsWith('/status')) {
-		const vehicleId = topic.split('/')[2];
 		
 		// Solo i gestori possono pubblicare aggiornamenti di stato
 		if (client.ruolo === 'gestore') {
