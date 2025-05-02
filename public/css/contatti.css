@@ -1,6 +1,13 @@
+body{
+
+    overflow: hidden;
+}
+.footer-contatti{
+
+    flex: 1;
+}
 .box{
 
-    margin-top: 150px;
     height: 500px;
     width: 1000px;
     align-items: center;
