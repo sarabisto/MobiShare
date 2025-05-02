@@ -1,4 +1,6 @@
 body{
+    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
     display: flex;
     flex-direction: column;
     height: 100vh;
@@ -34,11 +36,11 @@ body{
 .rates{
     display: flex;
     flex-direction: column;
-    width: 15rem; /* Larghezza del rettangolo */
-    height: 23rem; /* Altezza del rettangolo */
-    background-color: white; /* Colore di sfondo */
-    border-radius: 1em; /* Angoli arrotondati */
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); /* Ombra per un effetto migliore */
+    width: 15rem; 
+    height: 23rem; 
+    background-color: white; 
+    border-radius: 1em; 
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); 
 }
 
 .rate-title{
@@ -57,15 +59,15 @@ body{
     justify-content: center;
     align-items: center;
     height: 100%;
-    padding: 1rem; /* Spazio interno */
-    gap: 1rem; /* Spaziatura tra gli elementi */
+    padding: 1rem; 
+    gap: 1rem; 
     
 }
 
 .rate-item{
-    list-style: none; /* Rimuove i puntini */
-    padding: 1em; /* Rimuove il padding predefinito */
-    margin: 0; /* Rimuove il margine predefinito */
+    list-style: none; 
+    padding: 1em; 
+    margin: 0; 
     text-align: center;
     font-family: "Inter", sans-serif;
 }

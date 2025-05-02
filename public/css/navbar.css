@@ -15,7 +15,7 @@
 }
 
 .navbar-brand{
-    font-family: "Inter", sans-serif;
+    font-family: "Inter", sans-serif !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
     display: flex !important;
@@ -34,4 +34,8 @@
 
 .item{
     padding-right: 0.5em;
+}
+
+.navbar-collapse{
+    font-family: 'Inter', cursive !important;
 }
