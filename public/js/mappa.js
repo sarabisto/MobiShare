@@ -1,0 +1,13 @@
+document.addEventListener('DOMContentLoaded', function initMap() {
+    // Definisci la posizione di Vercelli
+    const vercelliLocation = [45.325000, 8.42500]; // Latitudine e longitudine
+
+    // Inizializza la mappa centrata su Vercelli
+    const map = L.map('map-container').setView(vercelliLocation, 14);
+
+    // Aggiungi il layer della mappa da OpenStreetMap
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+});
