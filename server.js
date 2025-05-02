@@ -273,7 +273,14 @@ app.post('/register', async (req, res) => {
             req.session.formData = { name, email };
             return res.redirect('/register');
         }
-
+		
+		await admin.firestore().collection('users').doc(user.uid).set({
+			nome: name,
+			email: email,
+			ruolo: 'utente',
+			createdAt: admin.firestore.FieldValue.serverTimestamp()
+		});
+		
         console.log('User registered successfully, now logging in');
 
         // Use auth helper to login and get ID token
@@ -307,54 +314,6 @@ app.post('/register', async (req, res) => {
         req.session.generalError = 'Errore durante la registrazione. Riprova più tardi.';
         req.session.formData = { name, email };
         return res.redirect('/register');
-    }
-});
-
-// Route for sending verification email (can be used later)
-app.get('/send-verification', async (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-
-    try {
-        // Get the base URL with fallback for local development
-        let baseUrl = process.env.BASE_URL;
-
-        // If BASE_URL not set, create a default for local development
-        if (!baseUrl) {
-            baseUrl = `http://localhost:${port}`;
-            console.warn('BASE_URL not set in environment variables, using:', baseUrl);
-        }
-
-        // Ensure URL starts with http:// or https://
-        if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
-            baseUrl = 'http://' + baseUrl;
-        }
-
-        // Create a valid continue URL
-        const continueUrl = new URL('/login', baseUrl).toString();
-
-        // Send email verification
-        const actionCodeSettings = {
-            url: continueUrl,
-            handleCodeInApp: false
-        };
-
-        // Use the helper function
-        const { success, verificationLink, error } =
-            await generateEmailVerificationLink(req.user.email, baseUrl);
-
-        if (!success) {
-            console.error('Email verification link generation failed:', error);
-            throw new Error(error.message);
-        }
-
-        req.session.success = 'Email di verifica inviata. Controlla la tua casella di posta.';
-        return res.redirect('/');
-    } catch (error) {
-        console.error('Error sending verification email:', error);
-        req.session.error = 'Errore durante l\'invio dell\'email di verifica. Riprova più tardi.';
-        return res.redirect('/');
     }
 });
 
