@@ -1,0 +1,48 @@
+body{
+    overflow: hidden;
+}
+.footer-contatti{
+
+    flex: 1;
+}
+.table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1.5rem 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    border-radius: 8px;
+    overflow: hidden;
+    
+}
+.colore-verde{
+
+    background-color: #aac994 !important;
+}
+.box-parcheg{
+
+    margin-top: 10px;
+}
+.tabella-box{
+
+    margin-bottom: 300px;
+}
+.bottone-pos{
+    margin-bottom: 200px;
+}
+.tabella-box {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.tabella-box th, 
+.tabella-box td {
+    border: 1px solid #dee2e6; /* Bordi per tutte le celle */
+    padding: 12px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+
+

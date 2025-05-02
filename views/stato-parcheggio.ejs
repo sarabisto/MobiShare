@@ -1,0 +1,68 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+<link rel="stylesheet" href="/css/index.css">
+<link rel="stylesheet" href="/css/stato-parcheggio.css">
+<link rel="stylesheet" href="/css/index-gestore.css">
+<div class="full-page-background">
+    <img src="/images/background_navbar.png" alt="Mobilità urbana condivisa" class="background-image">
+</div>
+<div class="row justify-content-center mt-5 footer-contatti">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="text-dark py-5 px-4 box-parcheg"> 
+                <h1 class="text-center mb-4">Stato del Parcheggio</h1>
+            </div>
+        </div>
+    </div>
+    <div class="row justify-content-center">
+        <div class="table-responsive col-md-6">
+            <table class="table tabella-box">
+                <thead>
+                    <tr>
+                        <th scope="col" class="colore-verde">Parcheggio</th>
+                        <th scope="col" class="colore-verde">Biciclette Disponibili</th>
+                        <th scope="col" class="colore-verde">Monopattini Disponibili</th>
+                        <th scope="col" class="colore-verde">Stato</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row" class="colore-verde">1</th>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">    
+                            <button class="btn btn-success px-3 py-1">
+                                Vedi dettagli
+                            </button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="colore-verde">2</th>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">
+                            <button class="btn btn-success px-3 py-1">
+                                Vedi dettagli
+                            </button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="colore-verde">3</th>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">...</td>
+                        <td class="colore-verde">
+                            <button class="btn btn-success px-3 py-1">
+                                Vedi dettagli
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            
+           
+        </div>
+    </div>
+</div>
+
+<%- include('partials/footer') %>

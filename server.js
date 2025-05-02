@@ -182,6 +182,14 @@ app.get('/', (req, res) => {
 	}
 });
 
+app.get('/stato-parcheggio', (req, res) => {
+    res.render('stato-parcheggio', {
+        title: 'MobiShare - stato-parcheggio',
+        currentPage: 'home',
+        user: req.user
+    });
+});
+
 app.get('/contatti', (req, res) => {
     res.render('contatti', {
         title: 'MobiShare - Contatti',
