@@ -12,6 +12,8 @@ body{
     width: 1000px;
     align-items: center;
     background-color: #aac994;
+    box-shadow: 10px 10px 5px #dedede;
+    border-radius: 10px;
 }
 .telefono{
 
