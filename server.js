@@ -539,6 +539,19 @@ app.get('/rate', (req, res) => {
     });
 });
 
+app.get('/recharge-credit', (req, res) => {
+    res.render('recharge-credit', {
+      title: 'Gestione Credito',
+      currentPage: null, 
+      user: { credito: 42.50 },
+      ricariche: [
+        { data: '2025-04-01', importo: 10 },
+        { data: '2025-03-20', importo: 20 },
+        { data: '2025-02-15', importo: 15 }
+      ]
+    });
+  });
+
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
 });
