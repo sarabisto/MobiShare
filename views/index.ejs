@@ -7,7 +7,7 @@
 </div>
 <div class=" container-home">
     <div class="container container-utente mt-4">
-    <% if (userType === 'utente') { %>
+    <% if (user.ruolo === 'utente') { %>
         <div class="row">
             <div class="col-lg-12">
                 <h1 class="testo">Benvenuto su Mobishare</h1>
@@ -70,7 +70,7 @@
                     </div>
                 </div>
             </div>
-    <% } else if (userType === 'gestore') { %>
+    <% } else if (user.ruolo === 'gestore') { %>
         <div class="div-dashboard-gestore"> <!-- Ridotto mt-5 a mt-3 -->
             <div class="card col-md-12 custom-card"> <!-- Ridotto da col-md-12 a col-md-8 -->
                 <div class="card-body p-2"> <!-- Ridotto padding da p-0 a p-2 -->
