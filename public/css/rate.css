@@ -41,6 +41,11 @@ body{
     background-color: white; 
     border-radius: 1em; 
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); 
+    transition: transform 0.2s ease;
+}
+
+.rates:hover {
+    transform: scale(1.03);
 }
 
 .rate-title{
@@ -76,3 +81,6 @@ body{
     margin-top: auto;
     margin-bottom: auto;
 }
+
+
+

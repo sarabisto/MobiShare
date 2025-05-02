@@ -1,0 +1,58 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+
+<!-- Fonts & CSS -->
+<link rel="stylesheet" href="/css/recharge-credit.css">
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+
+<div class="container recharge-page my-5">
+  <h1 class="page-title text-center mb-4">Gestione Credito</h1>
+
+  <div class="row mb-4 g-4 align-items-stretch">
+    <!-- Credito attuale -->
+    <div class="col-md-6">
+        <div class="card shadow rounded-4 p-4 text-center h-100 card-credit">
+            <h2 class="section-title">Credito attuale</h2>
+            <p class="credito-amount display-5">€ <%= user.credito %></p>
+          </div>
+    </div>
+  
+    <!-- Ricarica -->
+    <div class="col-md-6">
+      <div class="card shadow rounded-4 p-4 h-100">
+        <h2 class="section-title">Ricarica credito</h2>
+        <form action="/recharge" method="POST" class="recharge-form">
+          <div class="mb-3">
+            <label for="amount" class="form-label">Importo (€)</label>
+            <input type="number" name="amount" id="amount" min="1" step="0.01" class="form-control" required>
+          </div>
+          <button type="submit" class="btn btn-success">Ricarica</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Storico ricariche -->
+  <div class="card shadow rounded-4 p-4">
+    <h2 class="section-title mb-3">Storico ricariche</h2>
+    <table class="table table-hover table-bordered align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Data</th>
+          <th>Importo (€)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% ricariche.forEach(r => { %>
+          <tr>
+            <td><%= r.data %></td>
+            <td>€ <%= r.importo %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/footer') %>
