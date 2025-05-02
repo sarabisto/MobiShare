@@ -1,48 +1,52 @@
-body{
-    overflow: hidden;
+html, body {
+    height: 100%;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-attachment: fixed;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
 }
-.footer-contatti{
 
+main {
     flex: 1;
 }
+
+.page-title {
+    font-family: 'Itim', cursive;
+    font-size: 2.5rem;
+    color: #2f4538;
+}
+
+.card {
+    background-color: #fff;
+    border-radius: 1.3em;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    padding: 2rem;
+}
+
 .table {
-    border-collapse: collapse;
-    width: 100%;
-    margin: 1.5rem 0;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    border-radius: 12px;
     overflow: hidden;
-    
-}
-.colore-verde{
-
-    background-color: white !important;
-}
-.box-parcheg{
-
-    margin-top: 10px;
-}
-.tabella-box{
-
-    margin-bottom: 300px;
-}
-.bottone-pos{
-    margin-bottom: 200px;
-}
-.tabella-box {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-.tabella-box th, 
-.tabella-box td {
-    border: 1px solid #dee2e6; /* Bordi per tutte le celle */
-    padding: 12px;
-    text-align: center;
-    vertical-align: middle;
+.btn-success {
+    background-color: #6da97b;
+    border: none;
+    font-family: 'Inter', sans-serif;
+    padding: 0.4rem 1rem;
+    border-radius: 10px;
+    transition: background-color 0.3s ease;
 }
 
-
-
+.btn-success:hover {
+    background-color: #5a8f6a;
+}
+.d-flex.gap-3 {
+    gap: 1rem;
+}

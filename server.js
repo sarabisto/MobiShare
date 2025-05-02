@@ -184,9 +184,34 @@ app.get('/', (req, res) => {
 
 app.get('/stato-parcheggio', (req, res) => {
     res.render('stato-parcheggio', {
-        title: 'MobiShare - stato-parcheggio',
-        currentPage: 'home',
-        user: req.user
+        title: 'Stato del Parcheggio',
+        currentPage: null,
+        user: req.user,
+        parcheggi: [
+            {
+                id: 1,
+                biciDisponibili: 4,
+                monopattiniDisponibili: 2,
+                veicoli: [
+                    { tipo: 'Bicicletta', id: 'B101', stato: 'Disponibile' },
+                    { tipo: 'Monopattino', id: 'M202', stato: 'In carica' }
+                ]
+            },
+            {
+                id: 2,
+                biciDisponibili: 3,
+                monopattiniDisponibili: 1,
+                veicoli: [
+                    { tipo: 'Monopattino', id: 'M204', stato: 'In manutenzione' }
+                ]
+            },
+            {
+                id: 3,
+                biciDisponibili: 0,
+                monopattiniDisponibili: 0,
+                veicoli: []
+            }
+        ]
     });
 });
 
