@@ -543,6 +543,31 @@ app.get('/recharge-credit', (req, res) => {
     });
 });
 
+app.get('/gestione-utenti-sospesi', (req, res) => {
+    res.render('gestione-utenti-sospesi', {
+        title: 'Gestione Utenti Sospesi',
+        user: req.user,
+        currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
+    });
+});
+
+
+app.get('/compiti-tecnici', (req, res) => {
+    res.render('compiti-tecnici', {
+        title: 'Compiti Tecnici',
+        currentPage: null,
+        user: req.user
+    });
+});
+
+app.get('/manutenzione', (req, res) => {
+    res.render('manutenzione', {
+        title: 'Manutenzione',
+        currentPage: null,
+        user: req.user
+    });
+});
+
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
 });
