@@ -560,13 +560,6 @@ app.get('/compiti-tecnici', (req, res) => {
     });
 });
 
-app.get('/manutenzione', (req, res) => {
-    res.render('manutenzione', {
-        title: 'Manutenzione',
-        currentPage: null,
-        user: req.user
-    });
-});
 
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
