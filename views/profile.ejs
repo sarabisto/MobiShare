@@ -1,0 +1,43 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+
+<!-- Fonts & CSS -->
+<link rel="stylesheet" href="/css/profile.css">
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+
+<main class="profile-container container mt-5 mb-5 flex-grow-1">
+    <h1 class="profile-title text-center mb-4">Il mio profilo</h1>
+    
+    <div class="card profile-card mx-auto shadow rounded-4">
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-sm-4 label">Nome Utente:</div>
+                <div class="col-sm-8 value"><%= user.nome %></div>
+            </div>
+            <div class="row mb-3">
+                <div class="col-sm-4 label">Email:</div>
+                <div class="col-sm-8 value"><%= user.email %></div>
+            </div>
+            <div class="row mb-3">
+                <div class="col-sm-4 label">Password:</div>
+                <div class="col-sm-8 value">********</div>
+            </div>
+            <hr>
+            <div class="row mb-3">
+                <div class="col-sm-4 label">Credito disponibile:</div>
+                <div class="col-sm-8 value">€ <%= user.credito || 0 %></div>
+            </div>
+            <div class="row mb-3">
+                <div class="col-sm-4 label">Punti fedeltà:</div>
+                <div class="col-sm-8 value"><%= user.puntiFedelta || 0 %></div>
+            </div>
+            <div class="row">
+                <div class="col-sm-4 label">Status:</div>
+                <div class="col-sm-8 value"><%= user.status || 'Attivo' %></div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<%- include('partials/footer') %>

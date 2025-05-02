@@ -523,6 +523,18 @@ app.get('/recharge-credit', (req, res) => {
     });
   });
 
+  app.get('/profile', (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
+
+    res.render('profile', {
+        title: 'Profilo Utente',
+        currentPage: 'profile',
+        user: req.user
+    });
+});
+
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
 });
