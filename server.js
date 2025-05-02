@@ -101,7 +101,18 @@ const checkAuth = async (req, res, next) => {
             const { success, user, error } = await verifySessionCookie(sessionCookie);
 
             if (success) {
-                req.user = user;
+				const userDoc = await admin.firestore().collection('users').doc(user.uid).get();
+				
+				if (userDoc.exists) {
+					req.user = {
+						uid: user.uid,
+						email: user.email,
+						ruolo: userDoc.data().ruolo,
+						...userDoc.data()
+					};
+				} else {
+					req.user = user;
+				}
             } else {
                 console.error('Session verification error:', error);
                 req.user = null;
@@ -160,12 +171,15 @@ app.get('/logout', (req, res) => {
 });
 
 app.get('/', (req, res) => {
-    res.render('index', {
-        title: 'MobiShare - Home',
-        currentPage: 'home',
-        user: req.user,
-        userType: 'utente'
-    });
+	if(req.user == null) {
+		res.redirect('login')
+	}else{
+		res.render('index', {
+			title: 'MobiShare - Home',
+			currentPage: 'home',
+			user: req.user,
+		});
+	}
 });
 
 app.get('/contatti', (req, res) => {
@@ -189,7 +203,6 @@ app.get('/login', (req, res) => {
 app.post('/login', async (req, res) => {
     const { email, password } = req.body;
 
-    // Validate input
     if (!email || !password) {
         req.session.error = 'Inserisci email e password';
         return res.redirect('/login');
@@ -206,8 +219,7 @@ app.post('/login', async (req, res) => {
 
         // Create session with ID token
         const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
-        const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
-            await createSessionCookie(user.idToken, expiresIn);
+        const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
 
         if (!cookieSuccess) {
             console.error('Session cookie creation failed:', cookieError);
