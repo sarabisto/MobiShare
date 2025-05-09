@@ -481,9 +481,66 @@ app.get('/api/mqtt-token', async (req, res) => {
             customToken
         });
     } catch (error) {
-        console.error('Errore nel generare il token MQTT:', error);
-        return res.status(500).json({ error: 'Errore nel generare il token' });
+        res.status(500).json({ error: 'Errore nel recupero dei veicoli' });
     }
+});
+
+app.get('/products', (req, res) => {
+    res.render('products', {
+        title: 'MobiShare - Prodotto',
+        currentPage: 'products',
+        user: req.user
+    });
+});
+
+app.get('/rate', (req, res) => {
+    res.render('rate', {
+        title: 'MobiShare - Rate',
+        currentPage: 'rate',
+        user: req.user
+    });
+});
+
+app.get('/recharge-credit', (req, res) => {
+    res.render('recharge-credit', {
+      title: 'Gestione Credito',
+      currentPage: null, 
+      user: { credito: 42.50 },
+      ricariche: [
+        { data: '2025-04-01', importo: 10 },
+        { data: '2025-03-20', importo: 20 },
+        { data: '2025-02-15', importo: 15 }
+      ]
+    });
+  });
+
+app.get('/profile', (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
+
+    res.render('profile', {
+        title: 'Profilo Utente',
+        currentPage: 'profile',
+        user: req.user
+    });
+});
+
+app.get('/gestione-utenti-sospesi', (req, res) => {
+    res.render('gestione-utenti-sospesi', {
+        title: 'Gestione Utenti Sospesi',
+        user: req.user,
+        currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
+    });
+});
+
+
+app.get('/compiti-tecnici', (req, res) => {
+    res.render('compiti-tecnici', {
+        title: 'Compiti Tecnici',
+        currentPage: null,
+        user: req.user
+    });
 });
 
 app.get('/avvia-corsa', async (req, res) => {
