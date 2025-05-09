@@ -11,130 +11,141 @@
 
   <!-- Pulsanti azione -->
   <div class="d-flex justify-content-end gap-3 mb-3">
-    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalAggiungiMezzo">Aggiungi Mezzo</button>
-    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalAggiungiParcheggio">Aggiungi Parcheggio</button>
+	<button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalAggiungiMezzo">Aggiungi Mezzo</button>
+	<button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalAggiungiParcheggio">Aggiungi Parcheggio</button>
   </div>
 
   <!-- Tabella parcheggi -->
   <div class="card shadow rounded-4 p-4">
-    <div class="table-responsive">
-      <table class="table table-hover table-bordered align-middle">
-        <thead class="table-light">
-          <tr>
-            <th>Parcheggio</th>
-            <th>Biciclette Disponibili</th>
-            <th>Monopattini Disponibili</th>
-            <th>Stato</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% parcheggi.forEach(parcheggio => { %>
-            <tr>
-              <td><%= parcheggio.id %></td>
-              <td><%= parcheggio.biciDisponibili %></td>
-              <td><%= parcheggio.monopattiniDisponibili %></td>
-              <td>
-                <button 
-                  type="button" 
-                  class="btn btn-success btn-sm" 
-                  data-bs-toggle="modal" 
-                  data-bs-target="#modalParcheggio<%= parcheggio.id %>">
-                  Vedi dettagli
-                </button>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
-    </div>
+	<div class="table-responsive">
+	  <table class="table table-hover table-bordered align-middle">
+		<thead class="table-light">
+		  <tr>
+			<th>Nome parcheggio</th>
+			<th>Via</th>
+			<th>Mezzi disponibili</th>
+			<th>Stato</th>
+		  </tr>
+		</thead>
+		<tbody>
+		  <% parcheggi.forEach(parcheggio => {
+			const disponibili = parcheggio.mezzi.length ;
+		  %>
+			<tr>
+			  <td><%= parcheggio.nome %></td>
+			  <td><%= parcheggio.via %></td>
+			  <td><%= disponibili%></td>
+			  <td>
+				<button 
+				  type="button" 
+				  class="btn btn-success btn-sm" 
+				  data-bs-toggle="modal" 
+				  data-bs-target="#modalParcheggio<%= parcheggio.id %>">
+				  Vedi dettagli
+				</button>
+			  </td>
+			</tr>
+		  <% }) %>
+		</tbody>
+	  </table>
+	</div>
   </div>
 
   <!-- Modali dettagli veicoli -->
   <% parcheggi.forEach(parcheggio => { %>
-    <div class="modal fade" id="modalParcheggio<%= parcheggio.id %>" tabindex="-1" aria-labelledby="modalLabel<%= parcheggio.id %>" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content rounded-4">
-          <div class="modal-header">
-            <h5 class="modal-title" id="modalLabel<%= parcheggio.id %>">Dettagli Parcheggio <%= parcheggio.id %></h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-          </div>
-          <div class="modal-body">
-            <% if (parcheggio.veicoli.length === 0) { %>
-              <p class="text-muted">Nessun veicolo presente in questo parcheggio.</p>
-            <% } else { %>
-              <table class="table table-hover table-bordered align-middle">
-                <thead class="table-light">
-                  <tr>
-                    <th>Tipo Veicolo</th>
-                    <th>ID</th>
-                    <th>Stato</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <% parcheggio.veicoli.forEach(veicolo => { %>
-                    <tr>
-                      <td><%= veicolo.tipo %></td>
-                      <td><%= veicolo.id %></td>
-                      <td><%= veicolo.stato %></td>
-                    </tr>
-                  <% }) %>
-                </tbody>
-              </table>
-            <% } %>
-          </div>
-        </div>
-      </div>
-    </div>
+	<div class="modal fade" id="modalParcheggio<%= parcheggio.id %>" tabindex="-1" aria-labelledby="modalLabel<%= parcheggio.id %>" aria-hidden="true">
+	  <div class="modal-dialog modal-lg modal-dialog-centered">
+		<div class="modal-content rounded-4">
+		  <div class="modal-header">
+			<h5 class="modal-title" id="modalLabel<%= parcheggio.id %>">Dettagli Parcheggio <%= parcheggio.nome%></h5>
+			<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+		  </div>
+		  <div class="modal-body">
+			<% if (parcheggio.mezzi.length === 0) { %>
+			  <p class="text-muted">Nessun veicolo presente in questo parcheggio.</p>
+			<% } else { %>
+			  <table class="table table-hover table-bordered align-middle">
+				<thead class="table-light">
+				  <tr>
+					<th>ID</th>
+					<th>Tipo Veicolo</th>
+					<th>Stato</th>
+				  </tr>
+				</thead>
+				<tbody>
+				  <% parcheggio.mezzi.forEach(veicolo => { %>
+					<tr>
+					  <td><%= veicolo.id %></td>
+					  <td><%= veicolo.tipo %></td>
+					  <td><%= veicolo.stato %></td>
+					</tr>
+				  <% }) %>
+				</tbody>
+			  </table>
+			<% } %>
+		  </div>
+		</div>
+	  </div>
+	</div>
   <% }) %>
 
   <!-- Modal Aggiungi Mezzo -->
   <div class="modal fade" id="modalAggiungiMezzo" tabindex="-1" aria-labelledby="modalAggiungiMezzoLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content rounded-4">
-        <div class="modal-header">
-          <h5 class="modal-title" id="modalAggiungiMezzoLabel">Aggiungi Mezzo</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-        </div>
-        <div class="modal-body">
-          <form action="/aggiungi-mezzo" method="POST">
-            <div class="mb-3">
-              <label for="tipo" class="form-label">Tipo di mezzo</label>
-              <select name="tipo" id="tipo" class="form-select" required>
-                <option value="">Seleziona...</option>
-                <option value="Bicicletta">Bicicletta</option>
-                <option value="Monopattino">Monopattino</option>
-              </select>
-            </div>
-            <div class="mb-3">
-              <label for="parcheggio" class="form-label">ID Parcheggio</label>
-              <input type="number" name="parcheggio" id="parcheggio" class="form-control" required>
-            </div>
-            <button type="submit" class="btn btn-success">Aggiungi</button>
-          </form>
-        </div>
-      </div>
-    </div>
+	<div class="modal-dialog modal-dialog-centered">
+	  <div class="modal-content rounded-4">
+		<div class="modal-header">
+		  <h5 class="modal-title" id="modalAggiungiMezzoLabel">Aggiungi Mezzo</h5>
+		  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+		</div>
+		<div class="modal-body">
+		  <form action="/aggiungi-mezzo" method="POST">
+			<div class="mb-3">
+			  <label for="tipo" class="form-label">Tipo di mezzo</label>
+			  <select name="tipo" id="tipo" class="form-select" required>
+				<option value="">Seleziona...</option>
+				<option value="Bicicletta">Bicicletta</option>
+				<option value="Bicicletta Elettrica">Bicicletta Elettrica</option>
+				<option value="Monopattino">Monopattino Elettrico</option>
+			  </select>
+			</div>
+			<div class="mb-3">
+			  <label for="parcheggio" class="form-label">Parcheggio</label>
+			  <select name="id_parcheggio" id="parcheggio" class="form-select" required>
+				<% parcheggi.forEach(p => { %>
+				  <option value="<%= p.id %>"><%= p.nome %></option>
+				<% }) %>
+			  </select>
+			</div>
+			<button type="submit" class="btn btn-success">Aggiungi</button>
+		  </form>
+		</div>
+	  </div>
+	</div>
   </div>
 
   <!-- Modal Aggiungi Parcheggio -->
   <div class="modal fade" id="modalAggiungiParcheggio" tabindex="-1" aria-labelledby="modalAggiungiParcheggioLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content rounded-4">
-        <div class="modal-header">
-          <h5 class="modal-title" id="modalAggiungiParcheggioLabel">Aggiungi Parcheggio</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-        </div>
-        <div class="modal-body">
-          <form action="/aggiungi-parcheggio" method="POST">
-            <div class="mb-3">
-              <label for="nome" class="form-label">Nome o numero parcheggio</label>
-              <input type="text" name="nome" id="nome" class="form-control" required>
-            </div>
-            <button type="submit" class="btn btn-success">Crea Parcheggio</button>
-          </form>
-        </div>
-      </div>
-    </div>
+	<div class="modal-dialog modal-dialog-centered">
+	  <div class="modal-content rounded-4">
+		<div class="modal-header">
+		  <h5 class="modal-title" id="modalAggiungiParcheggioLabel">Aggiungi Parcheggio</h5>
+		  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+		</div>
+		<div class="modal-body">
+		  <form action="/aggiungi-parcheggio" method="POST">
+			<div class="mb-3">
+			  <label for="nome" class="form-label">Nome Parcheggio</label>
+			  <input type="text" name="nome" id="nome" class="form-control" required>
+			</div>
+			<div class="mb-3">
+			  <label for="via" class="form-label">Via</label>
+			  <input type="text" name="via" id="via" class="form-control" required>
+			</div>
+			<button type="submit" class="btn btn-success">Crea Parcheggio</button>
+		  </form>
+		</div>
+	  </div>
+	</div>
   </div>
 </main>
 

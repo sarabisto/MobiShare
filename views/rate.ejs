@@ -15,15 +15,18 @@
                     </ul>
                 </div>
             </div>
-            <div class ="rates">
-                <div class="rate-title">Bicicletta elettrica</div>
-            </div>
-            <div class ="rates">
-                <div class="rate-title">Bicicletta</div>
-            </div>
-            <div class ="rates">
-                <div class="rate-title">Monopattino elettrico</div>
-            </div>
+            <% tariffe.forEach(function(t) { %>
+                <div class ="rates">
+                    <div class="rate-title"><%= t.mezzo %></div>
+                    <div class="rate-body">
+                        <ul class="rate-list">
+                            <li class="rate-item"><%= t.mezzora %> €</li>
+                            <li class="rate-item"><%= t.costoMinuto %> €/minuto</li>
+                            <li class="rate-item"><%= t.costoFisso %> €</li>
+                        </ul>
+                    </div>
+                </div>
+            <% }); %>
         </div>
     </div>
 

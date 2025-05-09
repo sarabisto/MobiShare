@@ -8,10 +8,10 @@ const fs = require('fs');
 const mqtt = require('mqtt');
 
 const {
-    loginUser,
-    registerUser,
-    createSessionCookie,
-    verifySessionCookie,
+	loginUser,
+	registerUser,
+	createSessionCookie,
+	verifySessionCookie,
 } = require('./auth');
 
 dotenv.config();
@@ -24,19 +24,19 @@ const serviceAccount = require('./serviceAccountKey.json');
 
 // Configure Firebase Admin SDK
 const firebaseConfig = {
-    credential: admin.credential.cert(serviceAccount),
-    databaseURL: process.env.FIREBASE_DATABASE_URL
+	credential: admin.credential.cert(serviceAccount),
+	databaseURL: process.env.FIREBASE_DATABASE_URL
 };
 
 console.log('Firebase Admin SDK configured with serviceAccountKey.json');
 
 // Initialize Firebase Admin
 try {
-    admin.initializeApp(firebaseConfig);
-    console.log('Firebase Admin SDK initialized successfully');
+	admin.initializeApp(firebaseConfig);
+	console.log('Firebase Admin SDK initialized successfully');
 } catch (error) {
-    console.error('Error initializing Firebase Admin SDK:', error);
-    process.exit(1);
+	console.error('Error initializing Firebase Admin SDK:', error);
+	process.exit(1);
 }
 
 // Configurazioni MQTT
@@ -45,70 +45,70 @@ const MQTT_PORT = process.env.MQTT_PORT || 1883;
 const SERVER_UID = 'server-uid'; // UID riservato per il server
 
 async function createServerMqttToken() {
-    try {
-        const customToken = await admin.auth().createCustomToken(SERVER_UID);
-        console.log('Token personalizzato per il server generato con successo');
-        return customToken;
-    } catch (error) {
-        console.error('Errore nella generazione del token per il server:', error);
-        throw error;
-    }
+	try {
+		const customToken = await admin.auth().createCustomToken(SERVER_UID);
+		console.log('Token personalizzato per il server generato con successo');
+		return customToken;
+	} catch (error) {
+		console.error('Errore nella generazione del token per il server:', error);
+		throw error;
+	}
 }
 
 let mqttClient;
 
 async function connectMqttClient() {
-    try {
-        const customToken = await createServerMqttToken();
-        const { initializeApp } = require('firebase/app');
-        const { getAuth, signInWithCustomToken } = require('firebase/auth');
-        
-        const firebaseClientApp = initializeApp({
-            apiKey: process.env.FIREBASE_API_KEY,
-            authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-            projectId: process.env.FIREBASE_PROJECT_ID,
-        });
-        
-        const auth = getAuth(firebaseClientApp);
-        const userCredential = await signInWithCustomToken(auth, customToken);
-        const idToken = await userCredential.user.getIdToken();
-        
-        mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
-            username: SERVER_UID,
-            password: idToken
-        });
-        
-        mqttClient.on('connect', () => {
-            console.log('Server connesso al broker MQTT con token personalizzato');
-            mqttClient.subscribe('mobishare/test', (err) => {
-                if (err) {
-                    console.error('Errore nella sottoscrizione al topic di test:', err);
-                } else {
-                    console.log('Sottoscritto al topic mobishare/test');
-                }
-            });
-        });
-        
-        mqttClient.on('message', (topic, message) => {
-            console.log(`Messaggio ricevuto su ${topic}: ${message.toString()}`);
-            // Qui puoi gestire i messaggi ricevuti, ad esempio aggiornare un database o inviare notifiche agli utenti
-        });
-        
-        mqttClient.on('error', (err) => {
-            console.error('Errore nella connessione MQTT:', err);
-        });
-        
-        mqttClient.on('close', () => {
-            console.log('Connessione MQTT chiusa');
-        });
-    } catch (error) {
-        console.error('Errore nella connessione al broker MQTT:', error);
-        console.log('Tentativo di riconnessione tra 5 secondi...');
-        setTimeout(connectMqttClient, 5000);
-    }
+	try {
+		const customToken = await createServerMqttToken();
+		const { initializeApp } = require('firebase/app');
+		const { getAuth, signInWithCustomToken } = require('firebase/auth');
+
+		const firebaseClientApp = initializeApp({
+			apiKey: process.env.FIREBASE_API_KEY,
+			authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+			projectId: process.env.FIREBASE_PROJECT_ID,
+		});
+
+		const auth = getAuth(firebaseClientApp);
+		const userCredential = await signInWithCustomToken(auth, customToken);
+		const idToken = await userCredential.user.getIdToken();
+
+		mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
+			username: SERVER_UID,
+			password: idToken
+		});
+
+		mqttClient.on('connect', () => {
+			console.log('Server connesso al broker MQTT con token personalizzato');
+			mqttClient.subscribe('mobishare/test', (err) => {
+				if (err) {
+					console.error('Errore nella sottoscrizione al topic di test:', err);
+				} else {
+					console.log('Sottoscritto al topic mobishare/test');
+				}
+			});
+		});
+
+		mqttClient.on('message', (topic, message) => {
+			console.log(`Messaggio ricevuto su ${topic}: ${message.toString()}`);
+			// Qui puoi gestire i messaggi ricevuti, ad esempio aggiornare un database o inviare notifiche agli utenti
+		});
+
+		mqttClient.on('error', (err) => {
+			console.error('Errore nella connessione MQTT:', err);
+		});
+
+		mqttClient.on('close', () => {
+			console.log('Connessione MQTT chiusa');
+		});
+	} catch (error) {
+		console.error('Errore nella connessione al broker MQTT:', error);
+		console.log('Tentativo di riconnessione tra 5 secondi...');
+		setTimeout(connectMqttClient, 5000);
+	}
 }
 
-connectMqttClient();
+//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -120,448 +120,573 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(session({
-    secret: process.env.SESSION_SECRET || 'mobishare-secret',
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 60 * 60 * 24 * 5 * 1000 // 5 days
-    }
+	secret: process.env.SESSION_SECRET || 'mobishare-secret',
+	resave: false,
+	saveUninitialized: false,
+	cookie: {
+		secure: process.env.NODE_ENV === 'production',
+		maxAge: 60 * 60 * 24 * 5 * 1000 // 5 days
+	}
 }));
 
 // Flash message middleware
 app.use((req, res, next) => {
-    res.locals.success = req.session.success;
-    res.locals.error = req.session.error;
-    res.locals.errors = req.session.errors;
-    res.locals.formData = req.session.formData;
-    
-    // Clear flash messages after they've been used
-    delete req.session.success;
-    delete req.session.error;
-    delete req.session.errors;
-    delete req.session.formData;
-    
-    next();
+	res.locals.success = req.session.success;
+	res.locals.error = req.session.error;
+	res.locals.errors = req.session.errors;
+	res.locals.formData = req.session.formData;
+
+	// Clear flash messages after they've been used
+	delete req.session.success;
+	delete req.session.error;
+	delete req.session.errors;
+	delete req.session.formData;
+
+	next();
 });
 
 // Middleware to pass Firebase configuration to templates
 app.use((req, res, next) => {
-    // Create a client-side Firebase configuration object from environment variables
-    res.locals.firebaseConfig = {
-        apiKey: process.env.FIREBASE_API_KEY,
-        authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-        messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-        appId: process.env.FIREBASE_APP_ID,
-        measurementId: process.env.FIREBASE_MEASUREMENT_ID
-    };
-    
-    if (!process.env.FIREBASE_API_KEY) {
-        console.warn('FIREBASE_API_KEY not found in environment variables. Client-side Firebase will not work correctly.');
-    }
-    
-    next();
+	// Create a client-side Firebase configuration object from environment variables
+	res.locals.firebaseConfig = {
+		apiKey: process.env.FIREBASE_API_KEY,
+		authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+		projectId: process.env.FIREBASE_PROJECT_ID,
+		storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
+		messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+		appId: process.env.FIREBASE_APP_ID,
+		measurementId: process.env.FIREBASE_MEASUREMENT_ID
+	};
+
+	if (!process.env.FIREBASE_API_KEY) {
+		console.warn('FIREBASE_API_KEY not found in environment variables. Client-side Firebase will not work correctly.');
+	}
+
+	next();
 });
 
 // Middleware per verificare l'autenticazione
 const checkAuth = async (req, res, next) => {
-    const sessionCookie = req.cookies.session || '';
-    
-    if (sessionCookie) {
-        try {
-            const { success, user, error } = await verifySessionCookie(sessionCookie);
-            
-            if (success) {
-                const userDoc = await admin.firestore().collection('users').doc(user.uid).get();
-                
-                if (userDoc.exists) {
-                    req.user = {
-                        uid: user.uid,
-                        email: user.email,
-                        ruolo: userDoc.data().ruolo,
-                        ...userDoc.data()
-                    };
-                } else {
-                    req.user = user;
-                }
-            } else {
-                console.error('Session verification error:', error);
-                req.user = null;
-            }
-        } catch (error) {
-            console.error('Session verification exception:', error);
-            req.user = null;
-        }
-    } else {
-        req.user = null;
-    }
-    
-    next();
+	const sessionCookie = req.cookies.session || '';
+
+	if (sessionCookie) {
+		try {
+			const { success, user, error } = await verifySessionCookie(sessionCookie);
+
+			if (success) {
+				const userDoc = await admin.firestore().collection('users').doc(user.uid).get();
+
+				if (userDoc.exists) {
+					req.user = {
+						uid: user.uid,
+						email: user.email,
+						ruolo: userDoc.data().ruolo,
+						...userDoc.data()
+					};
+				} else {
+					req.user = user;
+				}
+			} else {
+				console.error('Session verification error:', error);
+				req.user = null;
+			}
+		} catch (error) {
+			console.error('Session verification exception:', error);
+			req.user = null;
+		}
+	} else {
+		req.user = null;
+	}
+
+	next();
 };
 
 app.use(checkAuth);
 
 app.get('/', (req, res) => {
-    if (req.user == null) {
-        res.redirect('login');
-    } else {
-        res.render('index', {
-            title: 'MobiShare - Home',
-            currentPage: 'home',
-            user: req.user,
-        });
-    }
+	if (req.user == null) {
+		res.redirect('login');
+	} else {
+		res.render('index', {
+			title: 'MobiShare - Home',
+			currentPage: 'home',
+			user: req.user,
+		});
+	}
 });
 // Password reset route - only handles the page rendering, actual reset is client-side
 app.get('/reset-password', (req, res) => {
-    res.render('reset-password', {
-        title: 'MobiShare - Reimposta Password',
-        currentPage: '',
-        user: req.user
-    });
+	res.render('reset-password', {
+		title: 'MobiShare - Reimposta Password',
+		currentPage: '',
+		user: req.user
+	});
 });
 
 app.get('/products', (req, res) => {
-    res.render('products', {
-        title: 'MobiShare - Prodotto',
-        currentPage: 'products',
-        user: req.user
-    });
+	res.render('products', {
+		title: 'MobiShare - Prodotto',
+		currentPage: 'products',
+		user: req.user
+	});
 });
 
-app.get('/rate', (req, res) => {
-    res.render('rate', {
-        title: 'MobiShare - Rate',
-        currentPage: 'rate',
-        user: req.user
-    });
-});
 
 app.get('/recharge-credit', (req, res) => {
-    res.render('recharge-credit', {
-        title: 'Gestione Credito',
-        currentPage: null,
-        user: { credito: 42.50 },
-        ricariche: [
-            { data: '2025-04-01', importo: 10 },
-            { data: '2025-03-20', importo: 20 },
-            { data: '2025-02-15', importo: 15 }
-        ]
-    });
+	res.render('recharge-credit', {
+		title: 'Gestione Credito',
+		currentPage: null,
+		user: { credito: 42.50 },
+		ricariche: [
+			{ data: '2025-04-01', importo: 10 },
+			{ data: '2025-03-20', importo: 20 },
+			{ data: '2025-02-15', importo: 15 }
+		]
+	});
 });
 
 app.get('/profile', (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-    
-    res.render('profile', {
-        title: 'Profilo Utente',
-        currentPage: 'profile',
-        user: req.user
-    });
+	if (!req.user) {
+		return res.redirect('/login');
+	}
+
+	res.render('profile', {
+		title: 'Profilo Utente',
+		currentPage: 'profile',
+		user: req.user
+	});
 });
 
 app.get('/contatti', (req, res) => {
-    res.render('contatti', {
-        title: 'MobiShare - Contatti',
-        currentPage: 'home',
-        user: req.user
-    });
+	res.render('contatti', {
+		title: 'MobiShare - Contatti',
+		currentPage: 'home',
+		user: req.user
+	});
 });
 
 app.post('/sessionLogin', async (req, res) => {
-    const idToken = req.body.idToken;
-    
-    if (!idToken) {
-        console.error('No ID token provided');
-        return res.status(400).json({ status: 'error', message: 'No ID token provided' });
-    }
-    // Creo un cookie di sessione che dura 1 giorno
-    const expiresIn = 60 * 60 * 24 * 1 * 1000;
-    
-    try {
-        console.log('Creating session cookie from ID token...');
-        const { success, sessionCookie, cookieOptions, error } = await createSessionCookie(idToken, expiresIn);
-        
-        if (!success) {
-            console.error('Failed to create session cookie:', error);
-            return res.status(401).json({ status: 'error', message: error.message });
-        }
-        
-        res.cookie('session', sessionCookie, cookieOptions);
-        console.log('Session cookie created successfully');
-        res.status(200).json({ status: 'success' });
-    } catch (error) {
-        console.error('Session creation error:', error);
-        res.status(401).json({ status: 'error', message: 'Unauthorized' });
-    }
+	const idToken = req.body.idToken;
+
+	if (!idToken) {
+		console.error('No ID token provided');
+		return res.status(400).json({ status: 'error', message: 'No ID token provided' });
+	}
+	// Creo un cookie di sessione che dura 1 giorno
+	const expiresIn = 60 * 60 * 24 * 1 * 1000;
+
+	try {
+		console.log('Creating session cookie from ID token...');
+		const { success, sessionCookie, cookieOptions, error } = await createSessionCookie(idToken, expiresIn);
+
+		if (!success) {
+			console.error('Failed to create session cookie:', error);
+			return res.status(401).json({ status: 'error', message: error.message });
+		}
+
+		res.cookie('session', sessionCookie, cookieOptions);
+		console.log('Session cookie created successfully');
+		res.status(200).json({ status: 'success' });
+	} catch (error) {
+		console.error('Session creation error:', error);
+		res.status(401).json({ status: 'error', message: 'Unauthorized' });
+	}
 });
 
 app.get('/login', (req, res) => {
-    if (req.user) {
-        return res.redirect('/');
-    }
-    res.render('login', {
-        title: 'MobiShare - Accedi',
-        currentPage: 'login',
-        user: req.user
-    });
+	if (req.user) {
+		return res.redirect('/');
+	}
+	res.render('login', {
+		title: 'MobiShare - Accedi',
+		currentPage: 'login',
+		user: req.user
+	});
 });
 
 app.post('/login', async (req, res) => {
-    const { email, password } = req.body;
-    
-    if (!email || !password) {
-        req.session.error = 'Inserisci email e password';
-        return res.redirect('/login');
-    }
-    
-    try {
-        const { success, user, error } = await loginUser(email, password);
-        
-        if (!success) {
-            console.error('Login failed:', error);
-            req.session.error = error.message;
-            return res.redirect('/login');
-        }
-        
-        // Create session with ID token
-        const expiresIn = 60 * 60 * 24 * 1 * 1000; // 5 days
-        const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
-        
-        if (!cookieSuccess) {
-            console.error('Session cookie creation failed:', cookieError);
-            req.session.error = 'Errore durante l\'autenticazione. Riprova più tardi.';
-            return res.redirect('/login');
-        }
-        
-        res.cookie('session', sessionCookie, cookieOptions);
-        return res.redirect('/');
-        
-    } catch (error) {
-        console.error('Login error:', error);
-        req.session.error = 'Errore durante il login. Riprova più tardi.';
-        return res.redirect('/login');
-    }
+	const { email, password } = req.body;
+
+	if (!email || !password) {
+		req.session.error = 'Inserisci email e password';
+		return res.redirect('/login');
+	}
+
+	try {
+		const { success, user, error } = await loginUser(email, password);
+
+		if (!success) {
+			console.error('Login failed:', error);
+			req.session.error = error.message;
+			return res.redirect('/login');
+		}
+
+		// Create session with ID token
+		const expiresIn = 60 * 60 * 24 * 1 * 1000; // 5 days
+		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
+
+		if (!cookieSuccess) {
+			console.error('Session cookie creation failed:', cookieError);
+			req.session.error = 'Errore durante l\'autenticazione. Riprova più tardi.';
+			return res.redirect('/login');
+		}
+
+		res.cookie('session', sessionCookie, cookieOptions);
+		return res.redirect('/');
+
+	} catch (error) {
+		console.error('Login error:', error);
+		req.session.error = 'Errore durante il login. Riprova più tardi.';
+		return res.redirect('/login');
+	}
 });
 
 app.get('/logout', (req, res) => {
-    res.clearCookie('session', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        sameSite: 'lax'
-    });
-    res.redirect('/');
+	res.clearCookie('session', {
+		httpOnly: true,
+		secure: process.env.NODE_ENV === 'production',
+		path: '/',
+		sameSite: 'lax'
+	});
+	res.redirect('/');
 });
 
 app.get('/register', (req, res) => {
-    if (req.user) {
-        return res.redirect('/');
-    }
-    res.render('register', {
-        title: 'MobiShare - Registrati',
-        currentPage: 'register',
-        user: req.user
-    });
+	if (req.user) {
+		return res.redirect('/');
+	}
+	res.render('register', {
+		title: 'MobiShare - Registrati',
+		currentPage: 'register',
+		user: req.user
+	});
 });
 
 app.post('/register', async (req, res) => {
-    const { name, email, password, confirmPassword } = req.body;
-    const errors = {};
-    
-    // Form validation
-    if (!name) errors.name = 'Il nome è obbligatorio';
-    if (!email) errors.email = 'L\'email è obbligatoria';
-    if (!password) errors.password = 'La password è obbligatoria';
-    if (password && password.length < 8) errors.password = 'La password deve contenere almeno 8 caratteri';
-    if (!confirmPassword) errors.confirmPassword = 'Conferma la tua password';
-    if (password !== confirmPassword) errors.confirmPassword = 'Le password non corrispondono';
-    
-    if (Object.keys(errors).length > 0) {
-        req.session.errors = errors;
-        req.session.formData = { name, email };
-        return res.redirect('/register');
-    }
-    
-    try {
-        const { success, user, error } = await registerUser(email, password, name);
-        
-        if (!success) {
-            console.error('Registration failed:', error);
-            
-            // Handle specific errors from auth.js
-            if (error.field) {
-                errors[error.field] = error.message;
-                req.session.errors = errors;
-            } else {
-                req.session.generalError = error.message;
-            }
-            
-            req.session.formData = { name, email };
-            return res.redirect('/register');
-        }
-        
-        await admin.firestore().collection('users').doc(user.uid).set({
-            nome: name,
-            email: email,
-            ruolo: 'utente',
-            createdAt: admin.firestore.FieldValue.serverTimestamp()
-        });
-        
-        console.log('User registered successfully, now logging in');
-        
-        // Use auth helper to login and get ID token
-        const loginResult = await loginUser(email, password);
-        
-        if (!loginResult.success) {
-            console.error('Auto-login after registration failed:', loginResult.error);
-            req.session.success = 'Account creato con successo! Accedi per continuare.';
-            return res.redirect('/login');
-        }
-        
-        // Create session with ID token
-        const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
-        const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
-            await createSessionCookie(loginResult.user.idToken, expiresIn);
-        
-        if (!cookieSuccess) {
-            console.error('Session cookie creation failed:', cookieError);
-            req.session.success = 'Account creato con successo! Accedi per continuare.';
-            return res.redirect('/login');
-        }
-        
-        // Set the cookie
-        res.cookie('session', sessionCookie, cookieOptions);
-        
-        // Redirect to home page with success message
-        req.session.success = 'Account creato con successo! Benvenuto su MobiShare!';
-        return res.redirect('/');
-    } catch (error) {
-        console.error('Registration error:', error);
-        req.session.generalError = 'Errore durante la registrazione. Riprova più tardi.';
-        req.session.formData = { name, email };
-        return res.redirect('/register');
-    }
+	const { name, email, password, confirmPassword } = req.body;
+	const errors = {};
+
+	// Form validation
+	if (!name) errors.name = 'Il nome è obbligatorio';
+	if (!email) errors.email = 'L\'email è obbligatoria';
+	if (!password) errors.password = 'La password è obbligatoria';
+	if (password && password.length < 8) errors.password = 'La password deve contenere almeno 8 caratteri';
+	if (!confirmPassword) errors.confirmPassword = 'Conferma la tua password';
+	if (password !== confirmPassword) errors.confirmPassword = 'Le password non corrispondono';
+
+	if (Object.keys(errors).length > 0) {
+		req.session.errors = errors;
+		req.session.formData = { name, email };
+		return res.redirect('/register');
+	}
+
+	try {
+		const { success, user, error } = await registerUser(email, password, name);
+
+		if (!success) {
+			console.error('Registration failed:', error);
+
+			// Handle specific errors from auth.js
+			if (error.field) {
+				errors[error.field] = error.message;
+				req.session.errors = errors;
+			} else {
+				req.session.generalError = error.message;
+			}
+
+			req.session.formData = { name, email };
+			return res.redirect('/register');
+		}
+
+		await admin.firestore().collection('users').doc(user.uid).set({
+			nome: name,
+			email: email,
+			ruolo: 'utente',
+			createdAt: admin.firestore.FieldValue.serverTimestamp()
+		});
+
+		console.log('User registered successfully, now logging in');
+
+		// Use auth helper to login and get ID token
+		const loginResult = await loginUser(email, password);
+
+		if (!loginResult.success) {
+			console.error('Auto-login after registration failed:', loginResult.error);
+			req.session.success = 'Account creato con successo! Accedi per continuare.';
+			return res.redirect('/login');
+		}
+
+		// Create session with ID token
+		const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
+		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
+			await createSessionCookie(loginResult.user.idToken, expiresIn);
+
+		if (!cookieSuccess) {
+			console.error('Session cookie creation failed:', cookieError);
+			req.session.success = 'Account creato con successo! Accedi per continuare.';
+			return res.redirect('/login');
+		}
+
+		// Set the cookie
+		res.cookie('session', sessionCookie, cookieOptions);
+
+		// Redirect to home page with success message
+		req.session.success = 'Account creato con successo! Benvenuto su MobiShare!';
+		return res.redirect('/');
+	} catch (error) {
+		console.error('Registration error:', error);
+		req.session.generalError = 'Errore durante la registrazione. Riprova più tardi.';
+		req.session.formData = { name, email };
+		return res.redirect('/register');
+	}
 });
 
 // Endpoint di test MQTT
 app.get('/api/test-mqtt', async (req, res) => {
-    if (!mqttClient || !mqttClient.connected) {
-        return res.status(503).json({ error: 'Client MQTT non connesso' });
-    }
-    
-    const testMessage = {
-        message: 'Test messaggio dal server Node.js',
-        timestamp: new Date().toISOString()
-    };
-    
-    mqttClient.publish('mobishare/test', JSON.stringify(testMessage), { qos: 1 }, (err) => {
-        if (err) {
-            console.error('Errore nella pubblicazione del messaggio di test:', err);
-            return res.status(500).json({ error: 'Errore nella pubblicazione del messaggio' });
-        }
-        console.log('Messaggio di test pubblicato su mobishare/test');
-        return res.json({ success: true, message: 'Messaggio di test pubblicato con successo' });
-    });
+	if (!mqttClient || !mqttClient.connected) {
+		return res.status(503).json({ error: 'Client MQTT non connesso' });
+	}
+
+	const testMessage = {
+		message: 'Test messaggio dal server Node.js',
+		timestamp: new Date().toISOString()
+	};
+
+	mqttClient.publish('mobishare/test', JSON.stringify(testMessage), { qos: 1 }, (err) => {
+		if (err) {
+			console.error('Errore nella pubblicazione del messaggio di test:', err);
+			return res.status(500).json({ error: 'Errore nella pubblicazione del messaggio' });
+		}
+		console.log('Messaggio di test pubblicato su mobishare/test');
+		return res.json({ success: true, message: 'Messaggio di test pubblicato con successo' });
+	});
 });
 
 app.get('/api/mqtt-token', async (req, res) => {
-    if (!req.user) {
-        return res.status(401).json({ error: 'Non autenticato' });
-    }
-    
-    try {
-        const customToken = await admin.auth().createCustomToken(req.user.uid);
-        return res.json({
-            uid: req.user.uid,
-            customToken
-        });
-    } catch (error) {
-        res.status(500).json({ error: 'Errore nel recupero dei veicoli' });
-    }
+	if (!req.user) {
+		return res.status(401).json({ error: 'Non autenticato' });
+	}
+
+	try {
+		const customToken = await admin.auth().createCustomToken(req.user.uid);
+		return res.json({
+			uid: req.user.uid,
+			customToken
+		});
+	} catch (error) {
+		res.status(500).json({ error: 'Errore nel recupero dei veicoli' });
+	}
 });
 
 app.get('/products', (req, res) => {
-    res.render('products', {
-        title: 'MobiShare - Prodotto',
-        currentPage: 'products',
-        user: req.user
-    });
+	res.render('products', {
+		title: 'MobiShare - Prodotto',
+		currentPage: 'products',
+		user: req.user
+	});
 });
 
-app.get('/rate', (req, res) => {
-    res.render('rate', {
-        title: 'MobiShare - Rate',
-        currentPage: 'rate',
-        user: req.user
-    });
+app.get('/rate', async (req, res) => {
+	try {
+		const snapshot = await admin.firestore().collection('tariffe').get();
+		const tariffe = snapshot.docs.map(doc => doc.data());
+
+		console.log("tariffe", tariffe)
+		if (tariffe.length === 0) {
+			req.session.error = 'Nessuna tariffa trovata';
+			return res.redirect('/rate');
+		}
+		res.render('rate', {
+			title: 'Tariffe',
+			currentPage: 'rate',
+			user: req.user,
+			tariffe: tariffe
+		});
+
+	} catch (error) {
+		console.error('Errore nel recuperare le tariffe:', error);
+		req.session.error = 'Errore nel recupero delle tariffe';
+		return res.redirect('/rate');
+	}
 });
 
 app.get('/recharge-credit', (req, res) => {
-    res.render('recharge-credit', {
-      title: 'Gestione Credito',
-      currentPage: null, 
-      user: { credito: 42.50 },
-      ricariche: [
-        { data: '2025-04-01', importo: 10 },
-        { data: '2025-03-20', importo: 20 },
-        { data: '2025-02-15', importo: 15 }
-      ]
-    });
-  });
+	res.render('recharge-credit', {
+		title: 'Gestione Credito',
+		currentPage: null,
+		user: { credito: 42.50 },
+		ricariche: [
+			{ data: '2025-04-01', importo: 10 },
+			{ data: '2025-03-20', importo: 20 },
+			{ data: '2025-02-15', importo: 15 }
+		]
+	});
+});
 
 app.get('/profile', (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
+	if (!req.user) {
+		return res.redirect('/login');
+	}
 
-    res.render('profile', {
-        title: 'Profilo Utente',
-        currentPage: 'profile',
-        user: req.user
-    });
+	res.render('profile', {
+		title: 'Profilo Utente',
+		currentPage: 'profile',
+		user: req.user
+	});
 });
 
 app.get('/gestione-utenti-sospesi', (req, res) => {
-    res.render('gestione-utenti-sospesi', {
-        title: 'Gestione Utenti Sospesi',
-        user: req.user,
-        currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
-    });
+	res.render('gestione-utenti-sospesi', {
+		title: 'Gestione Utenti Sospesi',
+		user: req.user,
+		currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
+	});
 });
 
 
 app.get('/compiti-tecnici', (req, res) => {
-    res.render('compiti-tecnici', {
-        title: 'Compiti Tecnici',
-        currentPage: null,
-        user: req.user
-    });
+	res.render('compiti-tecnici', {
+		title: 'Compiti Tecnici',
+		currentPage: null,
+		user: req.user
+	});
 });
 
 app.get('/avvia-corsa', async (req, res) => {
-    const parcheggi = [
-        { id: 'p1', nome: 'Parcheggio A' },
-        { id: 'p2', nome: 'Parcheggio B' }
-    ];
-    const mezzi = [
-        { id: 'B001', tipo: 'Bicicletta', stato: 'Disponibile' ,id_parcheggio: 'p1'},
-        { id: 'M002', tipo: 'Monopattino', stato: 'In carica',id_parcheggio: 'p2'},
-    ];
+	const parcheggi = [
+		{ id: 'p1', nome: 'Parcheggio A' },
+		{ id: 'p2', nome: 'Parcheggio B' }
+	];
+	const mezzi = [
+		{ id: 'B001', tipo: 'Bicicletta', stato: 'Disponibile', id_parcheggio: 'p1' },
+		{ id: 'M002', tipo: 'Monopattino', stato: 'In carica', id_parcheggio: 'p2' },
+	];
 
-    res.render('avvia-corsa', {
-        title: 'Avvia Corsa',
-        currentPage: null,
-        user: req.user,
-        parcheggi,
-        mezzi
-    });
+	res.render('avvia-corsa', {
+		title: 'Avvia Corsa',
+		currentPage: null,
+		user: req.user,
+		parcheggi,
+		mezzi
+	});
+});
+
+app.get('/stato-parcheggio', async (req, res) => {
+	try {
+		// Recupera mezzi
+		const mezziSnapshot = await admin.firestore().collection('mezzi').get();
+		const mezzi = mezziSnapshot.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+
+		// Recupera parcheggi
+		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
+		const parcheggi = parcheggiSnapshot.docs.map(doc => {
+			const data = doc.data();
+			return {
+				id: doc.id,
+				...data,
+				mezzi: mezzi.filter(m => m.id_parcheggio == data.id)
+			};
+		});
+
+		res.render('stato-parcheggio', {
+			title: 'Stato del Parcheggio',
+			currentPage: null,
+			user: req.user,
+			parcheggi
+		});
+		
+	} catch (error) {
+		console.error('Errore nel recupero dei parcheggi:', error);
+		res.render('stato-parcheggio', {
+			title: 'Stato del Parcheggio',
+			currentPage: null,
+			user: req.user,
+			parcheggi: []
+		});
+	}
+});
+
+app.post('/aggiungi-parcheggio', async (req, res) => {
+	const nome = req.body.nome?.trim();
+	const via = req.body.via?.trim();
+
+	if (!nome || !via) {
+		req.session.error = 'Nome e via sono obbligatori.';
+		return res.redirect('/stato-parcheggio');
+	}
+
+	try {
+		// Trova ultimo id
+		const snapshot = await admin.firestore()
+			.collection('parcheggi')
+			.orderBy('id', 'desc')
+			.limit(1)
+			.get();
+
+		let nuovoId = 1;
+		if (!snapshot.empty) {
+			const last = snapshot.docs[0].data();
+			nuovoId = last.id + 1;
+		}
+
+		await admin.firestore().collection('parcheggi').add({
+			id: nuovoId,
+			nome,
+			via
+		});
+
+		req.session.success = 'Parcheggio aggiunto con successo.';
+		res.redirect('/stato-parcheggio');
+		
+	} catch (error) {
+		console.error('Errore durante creazione parcheggio:', error);
+		req.session.error = 'Errore durante la creazione del parcheggio.';
+		res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/aggiungi-mezzo', async (req, res) => {
+	const { tipo, id_parcheggio } = req.body;
+
+	if (!tipo || !id_parcheggio) {
+		req.session.error = 'Tipo e parcheggio sono obbligatori.';
+		return res.redirect('/stato-parcheggio');
+	}
+
+	try {
+		// Calcolo id incrementale
+		const snapshot = await admin.firestore()
+			.collection('mezzi')
+			.orderBy('id', 'desc')
+			.limit(1)
+			.get();
+
+		let nuovoId = 1;
+		if (!snapshot.empty) {
+			const last = snapshot.docs[0].data();
+			nuovoId = last.id + 1;
+		}
+
+		// Inserimento nuovo mezzo
+		await admin.firestore().collection('mezzi').add({
+			id: nuovoId,
+			tipo,
+			id_parcheggio,
+			stato: 'Disponibile',
+		});
+
+		req.session.success = 'Mezzo aggiunto con successo.';
+		res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore durante aggiunta mezzo:', error);
+		req.session.error = "Errore durante l'aggiunta del mezzo.";
+		res.redirect('/stato-parcheggio');
+	}
 });
 
 app.listen(port, () => {
-    console.log(`MobiShare running at http://localhost:${port}`);
+	console.log(`MobiShare running at http://localhost:${port}`);
 });
