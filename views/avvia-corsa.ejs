@@ -26,7 +26,7 @@
       <label for="parcheggio" class="form-label">Seleziona parcheggio</label>
       <select name="parcheggio" id="parcheggio" class="form-select" required>
         <% parcheggi.forEach(p => { %>
-          <option value="<%= p.id %>"><%= p.nome %></option>
+          <option value="<%= p.id %>"><%= p.nome %> - <%= p.via %></option>
         <% }) %>
       </select>
     </div>
@@ -38,14 +38,15 @@
             Seleziona un mezzo prima di avviare la corsa.
         </div>
         <div id="mezzi-container">
-        <% mezzi.forEach(m => { %>
-            <div class="mezzo-card shadow-sm rounded-4 p-3 mb-3" data-parcheggio="<%= m.id_parcheggio %>">
-            <label>
-                <input type="radio" name="mezzoId" value="<%= m.id %>" <%= user.credito <= 0 ? 'disabled' : '' %>>
-                <strong><%= m.tipo %> #<%= m.id %></strong> – <%= m.stato %>
-            </label>
-            </div>
-        <% }) %>
+          <p id="no-mezzi" class="text-muted text-center" style="display: none;">Mezzi non disponibili</p>
+            <% mezzi.forEach(m => { %>
+                <div class="mezzo-card shadow-sm rounded-4 p-3 mb-3" data-parcheggio="<%= m.id_parcheggio %>">
+                <label>
+                    <input type="radio" name="mezzoId" value="<%= m.id %>" <%= user.credito <= 0 ? 'disabled' : '' %>>
+                    <strong><%= m.tipo %> #<%= m.id %></strong> – <%= m.stato %>
+                </label>
+                </div>
+            <% }) %>
         </div>
     </div>
 

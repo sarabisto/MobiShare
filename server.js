@@ -555,22 +555,38 @@ app.get('/compiti-tecnici', (req, res) => {
 });
 
 app.get('/avvia-corsa', async (req, res) => {
-	const parcheggi = [
-		{ id: 'p1', nome: 'Parcheggio A' },
-		{ id: 'p2', nome: 'Parcheggio B' }
-	];
-	const mezzi = [
-		{ id: 'B001', tipo: 'Bicicletta', stato: 'Disponibile', id_parcheggio: 'p1' },
-		{ id: 'M002', tipo: 'Monopattino', stato: 'In carica', id_parcheggio: 'p2' },
-	];
-
-	res.render('avvia-corsa', {
-		title: 'Avvia Corsa',
-		currentPage: null,
-		user: req.user,
-		parcheggi,
-		mezzi
-	});
+	try {
+		// Recupera i parcheggi
+		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
+		const parcheggi = parcheggiSnapshot.docs.map(doc => ({
+		  id: doc.id,
+		  ...doc.data()
+		}));
+	
+		// Recupera i mezzi
+		const mezziSnapshot = await admin.firestore().collection('mezzi').get();
+		const mezzi = mezziSnapshot.docs.map(doc => ({
+		  id: doc.id,
+		  ...doc.data()
+		}));
+	
+		res.render('avvia-corsa', {
+		  title: 'Avvia Corsa',
+		  currentPage: null,
+		  user: req.user,
+		  parcheggi,
+		  mezzi
+		});
+	  } catch (error) {
+		console.error('Errore nel recupero dei dati:', error);
+		res.render('avvia-corsa', {
+		  title: 'Avvia Corsa',
+		  currentPage: null,
+		  user: req.user,
+		  parcheggi: [],
+		  mezzi: []
+		});
+	}
 });
 
 app.get('/stato-parcheggio', async (req, res) => {

@@ -3,11 +3,20 @@
 document.addEventListener('DOMContentLoaded', () => {
     const select = document.getElementById('parcheggio');
     const mezziCards = document.querySelectorAll('.mezzo-card');
+    const noMezziText = document.getElementById('no-mezzi');
 
     function filterMezzi() {
       const selectedId = select.value;
+      let shown = 0;
       mezziCards.forEach(card => {
-        card.style.display = (card.dataset.parcheggio.trim() === selectedId) ? 'block' : 'none';
+        if(card.dataset.parcheggio === selectedId) {
+          card.style.display = 'block';
+          shown++;
+        }
+        else {
+          card.style.display = 'none';
+        }
+        noMezziText.style.display = shown === 0 ? 'block' : 'none';
       });
     }
 
