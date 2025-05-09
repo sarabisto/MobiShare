@@ -5,6 +5,10 @@ body{
     margin: 0;
 }
 
+.testo{
+    font-family: "Itim", sans-serif;
+}
+
 .container{
     flex: 1;
 }
@@ -20,6 +24,7 @@ body{
     gap: 2em;
     display: flex;
     flex-direction: column;
+    font-family: "Itim", sans-serif;
 }
 
 .testo{

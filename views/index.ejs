@@ -57,25 +57,29 @@
                             <!-- Sezione destra -->
                             <div class="col-md-6 p-4" style="height: 100%;">
                                 <i class="fs-1 text-primary mb-3"></i>
-                                <h3><Script></Script>Status:</h3>
+                                <h3>Status:</h3>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
     <% } else if (user.ruolo === 'gestore') { %>
-        <div class="div-dashboard-gestore"> <!-- Ridotto mt-5 a mt-3 -->
-            <div class="card col-md-12 custom-card"> <!-- Ridotto da col-md-12 a col-md-8 -->
-                <div class="card-body p-2"> <!-- Ridotto padding da p-0 a p-2 -->
-                    <div class="row g-1"> <!-- Ridotto gutter da g-0 a g-1 -->
-                        <div class="col-md-12 p-3"> <!-- Ridotto padding da p-4 a p-3 -->
-                            <h4 class="mb-3">Dashboard</h4> <!-- Cambiato h3 a h4 e aggiunto mb-3 -->
+        <div class="div-dashboard-gestore"> 
+            <div class="card col-md-12 custom-card"> 
+                <div class="card-body p-2"> 
+                    <div class="row g-1"> 
+                        <div class="col-md-12 p-3">
+                            <h4 class="mb-3">Dashboard</h4> 
                             <div class="row">
                                 <div class="col-md-6 text-end pe-5">
-                                    <button class="btn btn-success button-gestore">Stato del parcheggio</button>
+                                    
+                                        <button type="submit" class="btn btn-success button-gestore">Stato del parcheggio</button>
+                                    
                                 </div>
                                 <div class="col-md-6 text-start ps-5">
-                                    <button class="btn btn-success button-gestore">Manutenzione</button>
+                                    
+                                    <button type="submit" class="btn btn-success button-gestore">Manutenzione</button>
+                                    
                                 </div>
                             </div>
                             <div class="row mt-5">
@@ -93,32 +97,28 @@
                 </div>
             </div>
         </div>
-        <div class="row mt-5 justify-content-center">
-            <div class="row g-0 custom-card"> <!-- Rimosso h-100 -->
-                <!-- Sezione sinistra -->
-                <div class="row justify-content-between"> <!-- Allineamento distribuito -->
-                    <!-- Box 1 -->
-                    <div class="col-md-3 p-4 rounded-3 shadow-sm text-center mx-2 card-box">
-                        <i class="fs-1 text-primary mb-3"></i>
-                        <h3>punti fedeltà:</h3>
-                        <p class="mt-2">Contenuto aggiuntivo</p>
+        <div class="mt-5 div-cards">
+                <!-- Box 1 -->
+                <a href="/gestione-utenti-sospesi" class="link-box">
+                    <div class="card card-box">
+                        <i class="fs-1 text-primary"></i>
+                        <h3>Gestione utenti sospesi</h3>
                     </div>
-                    
-                    <!-- Box 2 -->
-                    <div class="col-md-3 p-4 rounded-3 shadow-sm text-center mx-2 card-box">
-                        <i class="fs-1 text-primary mb-3"></i>
-                        <h3>punti fedeltà:</h3>
-                        <p class="mt-2">Contenuto aggiuntivo</p>
+                </a>
+                <!-- Box 2 -->
+                <a href="/stato-parcheggio" class="link-box">
+                    <div class="card card-box">
+                        <i class="fs-1 text-primary"></i>
+                        <h3>Gestione parcheggi</h3>
                     </div>
-                    
-                    <!-- Box 3 -->
-                    <div class="col-md-3 p-4 rounded-3 shadow-sm text-center mx-2 card-box">
-                        <i class="fs-1 text-primary mb-3"></i>
-                        <h3>Punti Fedeltà:</h3>
-                        <p class="mt-2">Contenuto aggiuntivo</p>
+                </a>
+                <!-- Box 3 -->
+                <a href="/compiti-tecnici" class="link-box">
+                    <div class="card card-box">
+                        <i class="fs-1 text-primary"></i>
+                        <h3>Compiti tecnici</h3>
                     </div>
-                </div>
-            </div>
+                </a>
         </div>
     <% }%>
 

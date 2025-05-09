@@ -1,43 +1,35 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
-<link rel="stylesheet" href="/css/index.css">
-<link rel="stylesheet" href="/css/index-gestore.css">
+
+<!-- Fonts & CSS -->
 <link rel="stylesheet" href="/css/contatti.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
-<div class="full-page-background">
-    <img src="/images/background_navbar.png" alt="Mobilità urbana condivisa" class="background-image">
-</div>
+<main class="container d-flex justify-content-center align-items-center flex-grow-1 mt-5 mb-5">
+  <div class="box p-4 d-flex flex-column align-items-center text-center">
+    <h1 class="page-title mb-4">Contattaci</h1>
 
-<div class="row justify-content-center mt-5 footer-contatti">
-    <div class="col-md-6">
-        <div class="text-dark py-5 px-4 box"> <!-- Cambiato text-white in text-dark -->
-            <!-- Titolo centrato -->
-            <h1 class="text-center mb-4">Contattaci</h1>
-            
-            <!-- Icona e numero allineati a sinistra -->
-            <div class="telefono mb-3">  <!-- Aggiunto mb-3 per spazio tra elementi -->
-                <div class="d-flex align-items-center">
-                    <i class="material-icons icone text-dark">call</i> <!-- Aggiunto text-dark -->
-                    <h2 class="mb-0 ms-2">0123 456789</h2> <!-- Aggiunto ms-2 per margine -->
-                </div>    
-            </div>
-
-            <div class="telefono mb-3">
-                <div class="d-flex align-items-center mail">
-                    <i class="material-icons icone text-dark">mail</i>
-                    <h2 class="mb-0 ms-2">info@mobishare.it</h2>
-                </div>
-            </div>
-
-            <div class="telefono">
-                <div class="d-flex align-items-center mail">
-                    <i class="material-icons icone text-dark">map</i>
-                    <h2 class="mb-0 ms-2">via Roma 1, 00100, Roma</h2>
-                </div>
-            </div>
-        </div>
+    <div class="telefono mb-4">
+      <i class="fas fa-phone icone text-success"></i>
+      <p class="mt-2">Telefono: +39 123 456 789</p>
     </div>
-</div>
+
+    <div class="mail mb-4">
+      <i class="fas fa-envelope icone text-success"></i>
+      <p class="mt-2">Email: info@mobishare.it</p>
+    </div>
+
+    <div class="indirizzo mb-4">
+      <i class="fas fa-map-marker-alt icone text-success"></i>
+      <p class="mt-2">Via Università 1, 15100 Alessandria (AL)</p>
+    </div>
+
+    <div class="orari">
+      <i class="fas fa-clock icone text-success"></i>
+      <p class="mt-2">Lun–Ven: 9:00 - 18:00</p>
+    </div>
+  </div>
+</main>
 
 <%- include('partials/footer') %>
