@@ -39,6 +39,35 @@ try {
     process.exit(1);
 }
 
+const mqtt = require('mqtt');
+
+const mqttClient = mqtt.connect(`mqtt://${process.env.MQTT_HOST || 'localhost'}:${process.env.MQTT_PORT || 1883}`, {
+    username: process.env.MQTT_SERVER_USERNAME || 'server-username', // Username per il server
+    password: process.env.MQTT_SERVER_PASSWORD || 'server-password' // Password o token per il server
+});
+
+mqttClient.on('connect', () => {
+    console.log('Server connected to MQTT broker');
+    mqttClient.subscribe('mobishare/vehicles/+/status', (err) => {
+        if (err) {
+            console.error('Error subscribing to vehicle status:', err);
+        } else {
+            console.log('Subscribed to vehicle status updates');
+        }
+    });
+});
+
+mqttClient.on('message', (topic, message) => {
+    console.log(`Received message on ${topic}: ${message.toString()}`);
+    // Qui puoi gestire i messaggi ricevuti, ad esempio aggiornare un database o inviare notifiche agli utenti
+});
+
+mqttClient.on('error', (err) => {
+    console.error('MQTT client error:', err);
+});
+module.exports.mqttClient = mqttClient;
+//--------------------------------------------------------------------------------------------------
+
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -338,159 +367,29 @@ app.get('/reset-password', (req, res) => {
     });
 });
 
-app.get('/vehicles', async (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-
-    try {
-        const vehiclesSnapshot = await admin.firestore().collection('vehicles').get();
-        const vehicles = [];
-        vehiclesSnapshot.forEach(doc => {
-            vehicles.push({
-                id: doc.id,
-                ...doc.data()
-            });
-        });
-
-        res.render('vehicles', {
-            title: 'MobiShare - Veicoli Disponibili',
-            currentPage: 'vehicles',
-            user: req.user,
-            vehicles
-        });
-    } catch (error) {
-        console.error('Error fetching vehicles:', error);
-        req.session.error = 'Errore nel recupero dei veicoli. Riprova più tardi.';
-        res.render('vehicles', {
-            title: 'MobiShare - Veicoli Disponibili',
-            currentPage: 'vehicles',
-            user: req.user,
-            vehicles: []
-        });
-    }
-});
-
-app.post('/rent-vehicle', async (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-
-    const { vehicleId } = req.body;
-
-    if (!vehicleId) {
-        req.session.error = 'Veicolo non specificato';
-        return res.redirect('/vehicles');
-    }
-
-    try {
-        // Get vehicle data
-        const vehicleRef = admin.firestore().collection('vehicles').doc(vehicleId);
-        const vehicleDoc = await vehicleRef.get();
-
-        if (!vehicleDoc.exists) {
-            req.session.error = 'Veicolo non trovato';
-            return res.redirect('/vehicles');
-        }
-
-        const vehicle = vehicleDoc.data();
-
-        if (!vehicle.available) {
-            req.session.error = 'Veicolo non disponibile';
-            return res.redirect('/vehicles');
-        }
-
-        // Create a new ride in Firestore
-        const newRide = {
-            userId: req.user.uid,
-            vehicleId,
-            vehicleName: vehicle.name,
-            vehicleType: vehicle.type,
-            startTime: admin.firestore.FieldValue.serverTimestamp(),
-            endTime: null,
-            cost: 0,
-            pricePerMinute: vehicle.pricePerMinute,
-            status: 'active',
-            startLocation: vehicle.location
-        };
-
-        const rideRef = await admin.firestore().collection('rides').add(newRide);
-
-        // Update vehicle availability
-        await vehicleRef.update({
-            available: false,
-            currentRide: rideRef.id
-        });
-
-        // Redirect to my-rides page with success message
-        req.session.success = 'Noleggio avviato con successo!';
-        return res.redirect('/my-rides');
-    } catch (error) {
-        console.error('Error starting ride:', error);
-        req.session.error = 'Si è verificato un errore durante il noleggio. Riprova più tardi.';
-        return res.redirect('/vehicles');
-    }
-});
-
-app.get('/my-rides', async (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-
-    try {
-        // Get user's rides from Firestore
-        const ridesSnapshot = await admin
-            .firestore()
-            .collection('rides')
-            .where('userId', '==', req.user.uid)
-            .orderBy('startTime', 'desc')
-            .get();
-
-        const rides = [];
-        ridesSnapshot.forEach(doc => {
-            rides.push({
-                id: doc.id,
-                ...doc.data(),
-                startTime: doc.data().startTime ? doc.data().startTime.toDate() : null,
-                endTime: doc.data().endTime ? doc.data().endTime.toDate() : null
-            });
-        });
-
-        res.render('my-rides', {
-            title: 'MobiShare - Le Mie Corse',
-            currentPage: 'my-rides',
-            user: req.user,
-            rides
-        });
-    } catch (error) {
-        console.error('Error fetching rides:', error);
-        req.session.error = 'Errore nel recupero delle corse. Riprova più tardi.';
-        res.render('my-rides', {
-            title: 'MobiShare - Le Mie Corse',
-            currentPage: 'my-rides',
-            user: req.user,
-            rides: []
-        });
-    }
-});
-
-app.get('/api/vehicles', async (req, res) => {
+app.post('/api/vehicles/:id/command', async (req, res) => {
     if (!req.user) {
         return res.status(401).json({ error: 'Non autenticato' });
     }
-
+    
+    const vehicleId = req.params.id;
+    const command = req.body.command;
+    
     try {
-        const vehiclesSnapshot = await admin.firestore().collection('vehicles').get();
-        const vehicles = [];
-        vehiclesSnapshot.forEach(doc => {
-            vehicles.push({
-                id: doc.id,
-                ...doc.data()
-            });
+        // Pubblica il comando sul topic appropriato
+        const topic = `mobishare/vehicles/${vehicleId}/commands`;
+        const message = JSON.stringify({ command });
+        mqttClient.publish(topic, message, (err) => {
+            if (err) {
+                console.error('Error publishing command:', err);
+                return res.status(500).json({ error: 'Errore nell\'invio del comando' });
+            }
+            console.log(`Command published to ${topic}: ${message}`);
+            return res.json({ success: true, message: 'Comando inviato' });
         });
-        res.json(vehicles);
     } catch (error) {
-        res.status(500).json({ error: 'Errore nel recupero dei veicoli' });
+        console.error('Error sending command:', error);
+        return res.status(500).json({ error: 'Errore server' });
     }
 });
 
@@ -533,6 +432,24 @@ app.get('/recharge-credit', (req, res) => {
         currentPage: 'profile',
         user: req.user
     });
+});
+
+app.get('/api/mqtt-token', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Non autenticato' });
+	}
+	
+	try {
+		// Crea un token personalizzato per l'utente autenticato
+		const customToken = await admin.auth().createCustomToken(req.user.uid);
+		return res.json({
+			uid: req.user.uid,
+			customToken
+		});
+	} catch (error) {
+		console.error('Errore nel generare il token MQTT:', error);
+		return res.status(500).json({ error: 'Errore nel generare il token' });
+	}
 });
 
 app.listen(port, () => {
