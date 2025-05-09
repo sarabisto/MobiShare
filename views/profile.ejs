@@ -15,40 +15,31 @@
                 <i class="material-icons" style="font-size: 1.2rem;">edit</i>
             </button>
 
-            <div class="card-body pt-3">
-                <div class="row mb-2">
+            <div class="card-body">
+                <div class="row mb-3">
                     <div class="col-sm-4 label">Nome Utente:</div>
-                    <div class="col-sm-8 value">
-                        <%= user.nome %>
-                    </div>
+                    <div class="col-sm-8 value"><%= user.nome %></div>
                 </div>
-                <div class="row mb-2">
+                <div class="row mb-3">
                     <div class="col-sm-4 label">Email:</div>
-                    <div class="col-sm-8 value">
-                        <%= user.email %>
-                    </div>
+                    <div class="col-sm-8 value"><%= user.email %></div>
                 </div>
-                <div class="row mb-2">
+                <div class="row mb-3">
                     <div class="col-sm-4 label">Password:</div>
                     <div class="col-sm-8 value">********</div>
                 </div>
-                <hr class="my-2">
-                <div class="row mb-2">
+                <hr>
+                <div class="row mb-3">
                     <div class="col-sm-4 label">Credito disponibile:</div>
-                    <div class="col-sm-8 value">€ <%= user.saldo || 0 %>
-                    </div>
+                    <div class="col-sm-8 value">€ <%= user.saldo || '-' %></div>
                 </div>
-                <div class="row mb-2">
+                <div class="row mb-3">
                     <div class="col-sm-4 label">Punti fedeltà:</div>
-                    <div class="col-sm-8 value">
-                        <%= user.puntiFedelta || 0 %>
-                    </div>
+                    <div class="col-sm-8 value"><%= user.puntiFedelta || '-' %></div>
                 </div>
                 <div class="row">
                     <div class="col-sm-4 label">Status:</div>
-                    <div class="col-sm-8 value">
-                        <%= user.status || 'Attivo' %>
-                    </div>
+                    <div class="col-sm-8 value"><%= user.stato_profilo || '-' %></div>
                 </div>
             </div>
         </div>
