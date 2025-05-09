@@ -9,12 +9,12 @@
     "dev": "concurrently \"nodemon server.js\" \"nodemon iot-bridge/start.js\"",
     "prod": "concurrently \"node server.js\" \"node iot-bridge/start.js\""
   },
-
   "author": "",
   "license": "ISC",
   "keywords": [],
   "dependencies": {
     "aedes": "^0.51.3",
+    "axios": "^1.9.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
     "ejs": "^3.1.10",
