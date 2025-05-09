@@ -1,43 +1,103 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
 
-<!-- Fonts & CSS -->
 <link rel="stylesheet" href="/css/profile.css">
 <link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
-<main class="profile-container container mt-5 mb-5 flex-grow-1">
-    <h1 class="profile-title text-center mb-4">Il mio profilo</h1>
-    
-    <div class="card profile-card mx-auto shadow rounded-4">
-        <div class="card-body">
-            <div class="row mb-3">
-                <div class="col-sm-4 label">Nome Utente:</div>
-                <div class="col-sm-8 value"><%= user.nome %></div>
+<main class="profile-container container mt-4 mb-4 flex-grow-1">
+    <div class="position-relative">
+        <h1 class="profile-title text-center mb-3" style="font-size: 1.8rem;">Il mio profilo</h1>
+
+        <div class="card profile-card mx-auto shadow rounded-3" style="max-width: 600px;">
+            <button class="btn btn-icon position-absolute top-0 end-0 m-2" style="z-index: 1;"
+                data-bs-toggle="modal" data-bs-target="#modificaProfiloModal">
+                <i class="material-icons" style="font-size: 1.2rem;">edit</i>
+            </button>
+
+            <div class="card-body pt-3">
+                <div class="row mb-2">
+                    <div class="col-sm-4 label">Nome Utente:</div>
+                    <div class="col-sm-8 value">
+                        <%= user.nome %>
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-sm-4 label">Email:</div>
+                    <div class="col-sm-8 value">
+                        <%= user.email %>
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-sm-4 label">Password:</div>
+                    <div class="col-sm-8 value">********</div>
+                </div>
+                <hr class="my-2">
+                <div class="row mb-2">
+                    <div class="col-sm-4 label">Credito disponibile:</div>
+                    <div class="col-sm-8 value">€ <%= user.saldo || 0 %>
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-sm-4 label">Punti fedeltà:</div>
+                    <div class="col-sm-8 value">
+                        <%= user.puntiFedelta || 0 %>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-4 label">Status:</div>
+                    <div class="col-sm-8 value">
+                        <%= user.status || 'Attivo' %>
+                    </div>
+                </div>
             </div>
-            <div class="row mb-3">
-                <div class="col-sm-4 label">Email:</div>
-                <div class="col-sm-8 value"><%= user.email %></div>
-            </div>
-            <div class="row mb-3">
-                <div class="col-sm-4 label">Password:</div>
-                <div class="col-sm-8 value">********</div>
-            </div>
-            <hr>
-            <div class="row mb-3">
-                <div class="col-sm-4 label">Credito disponibile:</div>
-                <div class="col-sm-8 value">€ <%= user.saldo || 0 %></div>
-            </div>
-            <div class="row mb-3">
-                <div class="col-sm-4 label">Punti fedeltà:</div>
-                <div class="col-sm-8 value"><%= user.puntiFedelta || 0 %></div>
-            </div>
-            <div class="row">
-                <div class="col-sm-4 label">Status:</div>
-                <div class="col-sm-8 value"><%= user.status || 'Attivo' %></div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modificaProfiloModal" tabindex="-1" aria-labelledby="modificaProfiloModalLabel"
+        aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white py-2">
+                    <h5 class="modal-title fs-6" id="modificaProfiloModalLabel">Modifica Profilo</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <form id="formModificaProfilo" action="/profile/update" method="POST">
+                    <div class="modal-body py-3">
+                        <div class="mb-2">
+                            <label for="nome" class="form-label small">Nome Utente</label>
+                            <input type="text" class="form-control form-control-sm" id="nome" name="nome"
+                                value="<%= user.nome %>" required>
+                        </div>
+                        <div class="mb-2">
+                            <label for="email" class="form-label small">Email</label>
+                            <input type="email" class="form-control form-control-sm" id="email" name="email"
+                                value="<%= user.email %>" required>
+                        </div>
+                        <div class="mb-2">
+                            <label for="password" class="form-label small">Nuova Password</label>
+                            <input type="password" class="form-control form-control-sm" id="password"
+                                name="password" placeholder="Lascia vuoto per non modificare">
+                            <div class="form-text small">Minimo 8 caratteri</div>
+                        </div>
+                        <div class="mb-2">
+                            <label for="confirmPassword" class="form-label small">Conferma Password</label>
+                            <input type="password" class="form-control form-control-sm" id="confirmPassword"
+                                name="confirmPassword" placeholder="Conferma la nuova password">
+                        </div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <button type="button" class="btn btn-sm btn-secondary"
+                            data-bs-dismiss="modal">Annulla</button>
+                        <button type="submit" class="btn btn-sm btn-primary">Salva Modifiche</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
 </main>
 
+
+<script src="/js/profilo.js"></script>
 <%- include('partials/footer') %>
