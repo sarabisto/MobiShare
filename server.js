@@ -546,7 +546,6 @@ app.get('/avvia-corsa', async (req, res) => {
 		res.render('avvia-corsa', {
 		  title: 'Avvia Corsa',
 		  currentPage: null,
-		  user: req.user,
 		  parcheggi,
 		  mezzi
 		});
@@ -555,7 +554,6 @@ app.get('/avvia-corsa', async (req, res) => {
 		res.render('avvia-corsa', {
 		  title: 'Avvia Corsa',
 		  currentPage: null,
-		  user: req.user,
 		  parcheggi: [],
 		  mezzi: []
 		});
