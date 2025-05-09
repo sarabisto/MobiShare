@@ -7,10 +7,6 @@ document.addEventListener('DOMContentLoaded', () => {
       card.addEventListener('click', () => {
         title.textContent = card.getAttribute('data-title');
         body.textContent = card.getAttribute('data-description');
-  
-        // Puoi usare un link specifico per ogni veicolo, esempio:
-        const link = `/prenota?veicolo=${encodeURIComponent(card.getAttribute('data-title'))}`;
-        button.setAttribute('href', link);
       });
     });
   });
