@@ -106,9 +106,10 @@ async function connectMqttClient() {
         console.log('Tentativo di riconnessione tra 5 secondi...');
         setTimeout(connectMqttClient, 5000);
     }
+    
 }
 
-connectMqttClient();
+//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -239,18 +240,36 @@ app.get('/rate', (req, res) => {
     });
 });
 
-app.get('/recharge-credit', (req, res) => {
-    res.render('recharge-credit', {
-        title: 'Gestione Credito',
-        currentPage: null,
-        user: { credito: 42.50 },
-        ricariche: [
-            { data: '2025-04-01', importo: 10 },
-            { data: '2025-03-20', importo: 20 },
-            { data: '2025-02-15', importo: 15 }
-        ]
-    });
+app.get('/gestione-credito', async (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
+    
+    try {
+        const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
+        
+        if (!userDoc.exists) {
+            return res.status(404).send('Utente non trovato');
+        }
+        
+        const userData = userDoc.data();
+        
+        res.render('gestione-credito', {
+            title: 'Gestione Credito',
+            currentPage: null,
+            user: req.user,
+            ricariche: [
+                { data: '2025-04-01', importo: 10 },
+                { data: '2025-03-20', importo: 20 },
+                { data: '2025-02-15', importo: 15 }
+            ]
+        });
+    } catch (error) {
+        console.error('Errore nel recupero del saldo utente:', error);
+        res.status(500).send('Errore interno del server');
+    }
 });
+
 
 app.get('/profile', (req, res) => {
     if (!req.user) {
@@ -409,6 +428,8 @@ app.post('/register', async (req, res) => {
             nome: name,
             email: email,
             ruolo: 'utente',
+            saldo: 0,
+            stato_profilo: "attivo",
             createdAt: admin.firestore.FieldValue.serverTimestamp()
         });
         
@@ -501,7 +522,7 @@ app.get('/rate', (req, res) => {
     });
 });
 
-app.get('/recharge-credit', (req, res) => {
+app.get('/gestione-credito', (req, res) => {
     res.render('recharge-credit', {
       title: 'Gestione Credito',
       currentPage: null, 
