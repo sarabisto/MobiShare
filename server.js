@@ -415,6 +415,7 @@ app.post('/register', async (req, res) => {
             email: email,
             ruolo: 'utente',
             saldo: 0,
+            puntiFedelta: 0,
             stato_profilo: "attivo",
             createdAt: admin.firestore.FieldValue.serverTimestamp()
         });
