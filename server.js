@@ -205,34 +205,28 @@ const checkAuth = async (req, res, next) => {
 
 app.use(checkAuth);
 
+app.use((req, res, next) => {
+    res.locals.user = req.user;
+    next();
+});
+
 app.get('/', (req, res) => {
 	if (req.user == null) {
 		res.redirect('login');
 	} else {
 		res.render('index', {
 			title: 'MobiShare - Home',
-			currentPage: 'home',
-			user: req.user,
-		});
+			currentPage: 'home'
+        });
 	}
 });
 // Password reset route - only handles the page rendering, actual reset is client-side
 app.get('/reset-password', (req, res) => {
 	res.render('reset-password', {
 		title: 'MobiShare - Reimposta Password',
-		currentPage: '',
-		user: req.user
+		currentPage: ''
 	});
 });
-
-app.get('/products', (req, res) => {
-	res.render('products', {
-		title: 'MobiShare - Prodotto',
-		currentPage: 'products',
-		user: req.user
-	});
-});
-
 
 app.get('/gestione-credito', async (req, res) => {
     if (!req.user) {
@@ -243,7 +237,6 @@ app.get('/gestione-credito', async (req, res) => {
         res.render('gestione-credito', {
             title: 'Gestione Credito',
             currentPage: null,
-            user: req.user,
             ricariche: [
                 { data: '2025-04-01', importo: 10 },
                 { data: '2025-03-20', importo: 20 },
@@ -264,16 +257,14 @@ app.get('/profile', (req, res) => {
 
 	res.render('profile', {
 		title: 'Profilo Utente',
-		currentPage: 'profile',
-		user: req.user
-	});
+		currentPage: 'profile'
+    });
 });
 
 app.get('/contatti', (req, res) => {
 	res.render('contatti', {
 		title: 'MobiShare - Contatti',
-		currentPage: 'home',
-		user: req.user
+		currentPage: 'home'
 	});
 });
 
@@ -311,8 +302,7 @@ app.get('/login', (req, res) => {
 	}
 	res.render('login', {
 		title: 'MobiShare - Accedi',
-		currentPage: 'login',
-		user: req.user
+		currentPage: 'login'
 	});
 });
 
@@ -369,8 +359,7 @@ app.get('/register', (req, res) => {
 	}
 	res.render('register', {
 		title: 'MobiShare - Registrati',
-		currentPage: 'register',
-		user: req.user
+		currentPage: 'register'
 	});
 });
 
@@ -496,8 +485,7 @@ app.get('/api/mqtt-token', async (req, res) => {
 app.get('/products', (req, res) => {
 	res.render('products', {
 		title: 'MobiShare - Prodotto',
-		currentPage: 'products',
-		user: req.user
+		currentPage: 'products'
 	});
 });
 
@@ -514,7 +502,6 @@ app.get('/rate', async (req, res) => {
 		res.render('rate', {
 			title: 'Tariffe',
 			currentPage: 'rate',
-			user: req.user,
 			tariffe: tariffe
 		});
 
@@ -525,22 +512,9 @@ app.get('/rate', async (req, res) => {
 	}
 });
 
-app.get('/profile', (req, res) => {
-	if (!req.user) {
-		return res.redirect('/login');
-	}
-
-	res.render('profile', {
-		title: 'Profilo Utente',
-		currentPage: 'profile',
-		user: req.user
-	});
-});
-
 app.get('/gestione-utenti-sospesi', (req, res) => {
 	res.render('gestione-utenti-sospesi', {
 		title: 'Gestione Utenti Sospesi',
-		user: req.user,
 		currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
 	});
 });
@@ -549,8 +523,7 @@ app.get('/gestione-utenti-sospesi', (req, res) => {
 app.get('/compiti-tecnici', (req, res) => {
 	res.render('compiti-tecnici', {
 		title: 'Compiti Tecnici',
-		currentPage: null,
-		user: req.user
+		currentPage: null
 	});
 });
 
@@ -612,7 +585,6 @@ app.get('/stato-parcheggio', async (req, res) => {
 		res.render('stato-parcheggio', {
 			title: 'Stato del Parcheggio',
 			currentPage: null,
-			user: req.user,
 			parcheggi
 		});
 		
@@ -621,7 +593,6 @@ app.get('/stato-parcheggio', async (req, res) => {
 		res.render('stato-parcheggio', {
 			title: 'Stato del Parcheggio',
 			currentPage: null,
-			user: req.user,
 			parcheggi: []
 		});
 	}
