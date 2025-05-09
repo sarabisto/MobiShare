@@ -1,30 +1,36 @@
-body{
-
-    overflow: hidden;
+html, body {
+    height: 100%;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
 }
-.footer-contatti{
 
+main {
     flex: 1;
 }
-.box{
 
-    height: 500px;
-    width: 1000px;
-    align-items: center;
-    background-color: #aac994;
-    box-shadow: 10px 10px 5px #dedede;
-    border-radius: 10px;
+.page-title {
+    font-family: 'Itim', cursive;
+    font-size: 2.5rem;
+    color: #2f4538;
 }
-.telefono{
 
-    margin-left: 10px !important;
-    margin-top: 30px;
+.box {
+    width: 400px;
+    background-color: #fff;
+    border-radius: 1.5rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
-.icone{
 
-    font-size:48px !important;
+.telefono, .mail, .indirizzo, .orari {
+    font-size: 1.2rem;
 }
-.mail{
 
-    margin-top: 60px !important;
+.icone {
+    font-size: 2.5rem;
+    color: #6da97b;
 }
