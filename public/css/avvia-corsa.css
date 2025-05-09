@@ -1,0 +1,46 @@
+html, body {
+    height: 100%;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+  
+  main {
+    flex: 1;
+  }
+  
+  .page-title {
+    font-family: 'Itim', cursive;
+    font-size: 2.5rem;
+    color: #2f4538;
+  }
+  
+  .credito-box {
+    background-color: #fff;
+    width: 300px;
+  }
+  
+  .credito-importo {
+    font-size: 2rem;
+    color: #198754;
+    font-weight: bold;
+    margin: 0;
+  }
+  
+  .mezzi-section {
+    background-color: #fff;
+    border-radius: 1.5rem;
+    padding: 1.5rem;
+  }
+  
+  .mezzo-card {
+    background-color: #f9fff7;
+  }
+  
+  .mezzo-card input[type="radio"] {
+    margin-right: 10px;
+  }

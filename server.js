@@ -585,6 +585,24 @@ app.get('/compiti-tecnici', (req, res) => {
     });
 });
 
+app.get('/avvia-corsa', async (req, res) => {
+    const parcheggi = [
+        { id: 'p1', nome: 'Parcheggio A' },
+        { id: 'p2', nome: 'Parcheggio B' }
+    ];
+    const mezzi = [
+        { id: 'B001', tipo: 'Bicicletta', stato: 'Disponibile' ,id_parcheggio: 'p1'},
+        { id: 'M002', tipo: 'Monopattino', stato: 'In carica',id_parcheggio: 'p2'},
+    ];
+
+    res.render('avvia-corsa', {
+        title: 'Avvia Corsa',
+        currentPage: null,
+        user: req.user,
+        parcheggi,
+        mezzi
+    });
+});
 
 app.listen(port, () => {
     console.log(`MobiShare running at http://localhost:${port}`);
