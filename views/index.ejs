@@ -64,39 +64,21 @@
                 </div>
             </div>
     <% } else if (user.ruolo === 'gestore') { %>
-        <div class="div-dashboard-gestore"> 
-            <div class="card col-md-12 custom-card"> 
-                <div class="card-body p-2"> 
-                    <div class="row g-1"> 
-                        <div class="col-md-12 p-3">
-                            <h4 class="mb-3">Dashboard</h4> 
-                            <div class="row">
-                                <div class="col-md-6 text-end pe-5">
-                                    
-                                        <button type="submit" class="btn btn-success button-gestore">Stato del parcheggio</button>
-                                    
-                                </div>
-                                <div class="col-md-6 text-start ps-5">
-                                    
-                                    <button type="submit" class="btn btn-success button-gestore">Manutenzione</button>
-                                    
-                                </div>
-                            </div>
-                            <div class="row mt-5">
-                                <div class="col-md-6 text-end pe-5">
-                                    <button class="btn btn-success button-gestore">Utenti Sospesi</button>
-                                </div>
-                                <div class="col-md-6 text-start ps-5">
-                                    <button class="btn btn-success button-gestore">In Carica</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-6 p-4">
-                        </div>
-                    </div>
-                </div>
+            <h1 class="page-title text-center mb-5">Dashboard Gestore</h1>
+            <div class="dashboard-gestore d-flex flex-wrap justify-content-center gap-4">
+              <div class="dashboard-card">
+                <h5 class="categoria">In manutenzione</h5>
+                <p class="quantita">5</p>
+              </div>
+              <div class="dashboard-card">
+                <h5 class="categoria">In ricarica</h5>
+                <p class="quantita">7</p>
+              </div>
+              <div class="dashboard-card">
+                <h5 class="categoria">Utenti sospesi</h5>
+                <p class="quantita">3</p>
+              </div>
             </div>
-        </div>
         <div class="mt-5 div-cards">
                 <!-- Box 1 -->
                 <a href="/gestione-utenti-sospesi" class="link-box">
