@@ -240,14 +240,6 @@ app.get('/gestione-credito', async (req, res) => {
     }
     
     try {
-        const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
-        
-        if (!userDoc.exists) {
-            return res.status(404).send('Utente non trovato');
-        }
-        
-        const userData = userDoc.data();
-        
         res.render('gestione-credito', {
             title: 'Gestione Credito',
             currentPage: null,
@@ -531,19 +523,6 @@ app.get('/rate', async (req, res) => {
 		return res.redirect('/rate');
 	}
 });
-
-app.get('/gestione-credito', (req, res) => {
-    res.render('recharge-credit', {
-      title: 'Gestione Credito',
-      currentPage: null, 
-      user: { credito: 42.50 },
-      ricariche: [
-        { data: '2025-04-01', importo: 10 },
-        { data: '2025-03-20', importo: 20 },
-        { data: '2025-02-15', importo: 15 }
-      ]
-    });
-  });
 
 app.get('/profile', (req, res) => {
 	if (!req.user) {
