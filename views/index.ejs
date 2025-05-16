@@ -77,10 +77,11 @@
               </div>
               <div class="dashboard-card">
                 <h5 class="categoria">Utenti sospesi</h5>
-                <p class="quantita">3</p>
+                <p class="quantita"><%= numeroUtentiSospesi %></p>
               </div>
             </div>
         <div class="mt-5 div-cards">
+            
                 <!-- Box 1 -->
                 <a href="/gestione-utenti-sospesi" class="link-box">
                     <div class="card card-box">
@@ -108,6 +109,8 @@
     </div> 
 </div> 
 
+<div id="parcheggi-data" data-parcheggi='<%= JSON.stringify(parcheggi) %>' hidden></div>
+<script src="/js/mappa.js"></script>
 <%- include('partials/footer') %>
 
 

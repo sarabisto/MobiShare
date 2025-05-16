@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const session = require('express-session');
 const fs = require('fs');
 const mqtt = require('mqtt');
+const axios = require('axios')
 
 const {
 	loginUser,
@@ -195,19 +196,75 @@ const checkAuth = async (req, res, next) => {
 
 app.use(checkAuth);
 
+// funzioni
+
+//funzione per la geolicalizzazione degli indirizzi dei parcheggi
+async function getCoordinates(via) {
+    try {
+        const response = await axios.get('https://nominatim.openstreetmap.org/search', {
+            params: {
+                q: `${via}, Vercelli, Italia`,
+                format: 'json',
+                limit: 1
+            }
+        });
+
+        if (response.data.length > 0) {
+            const { lat, lon } = response.data[0];
+            return { lat: parseFloat(lat), lon: parseFloat(lon) };
+        } else {
+            console.error(`Indirizzo non trovato: ${via}`);
+            return null;
+        }
+    } catch (error) {
+        console.error('Errore durante il geocoding:', error);
+        return null;
+	}
+}
+
 app.use((req, res, next) => {
     res.locals.user = req.user;
     next();
 });
 
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
 	if (req.user == null) {
 		res.redirect('login');
 	} else {
-		res.render('index', {
-			title: 'MobiShare - Home',
-			currentPage: 'home'
-        });
+
+		try{
+
+			const mezziSnapshot = await admin.firestore().collection('mezzi').get();
+            const mezzi = mezziSnapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+
+			const parcheggiSnapshot = await admin.firestore().collection('parcheggi').get();
+            const parcheggi = parcheggiSnapshot.docs.map(doc => {
+				const data = doc.data();
+                const mezziDisponibili = mezzi.filter(m => m.id_parcheggio == data.id && m.stato === 'Disponibile').length;
+                return{
+					id: doc.id,
+					...data,
+					mezziDisponibili
+				}
+            });
+
+			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
+        	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+
+			res.render('index', {
+				title: 'MobiShare - Home',
+				currentPage: 'home',
+				numeroUtentiSospesi: numeroUtentiSospesi,
+				parcheggi
+			});
+		}catch (error) {
+			console.error('Errore nel recupero degli utenti sospesi:', error);
+			req.session.error = 'Errore nel recupero degli utenti sospesi';
+			return res.redirect('/');
+		}
 	}
 });
 // Password reset route - only handles the page rendering, actual reset is client-side
@@ -554,7 +611,6 @@ app.get('/rate', async (req, res) => {
 		const snapshot = await admin.firestore().collection('tariffe').get();
 		const tariffe = snapshot.docs.map(doc => doc.data());
 
-		console.log("tariffe", tariffe)
 		if (tariffe.length === 0) {
 			req.session.error = 'Nessuna tariffa trovata';
 			return res.redirect('/rate');
@@ -572,15 +628,75 @@ app.get('/rate', async (req, res) => {
 	}
 });
 
-app.get('/gestione-utenti-sospesi', (req, res) => {
-	res.render('gestione-utenti-sospesi', {
-		title: 'Gestione Utenti Sospesi',
-		currentPage: 'utenti-sospesi' // o null se vuoi evitare l’"active"
-	});
+app.get('/gestione-utenti-sospesi', async(req, res) => {
+
+	try{
+		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
+		const utenti = utentiSnapshot.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+		const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
+		const sospesi = utentiSospesiSnapshot.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+
+		const utentiSospesi = utenti.map(utente =>{
+			const sospensione = sospesi.find(s => s.email === utente.email || {});
+			return {
+				...utente,
+				motivo: sospensione.motivo,
+				creditoNecessario:sospensione.creditoNecessario
+
+			};
+		});
+		res.render('gestione-utenti-sospesi', {
+			title: 'Gestione Utenti Sospesi',
+			currentPage: 'utenti-sospesi',
+			utenti:utentiSospesi
+		});
+	}catch (error) {
+		console.error('Errore nel recupero degli utenti sospesi:', error);
+		req.session.error = 'Errore nel recupero degli utenti sospesi';
+		return res.redirect('/gestione-utenti-sospesi');
+	}	
+});
+
+app.post('/sblocca-utente', async (req, res) => {
+	const email = req.body.email;
+	try {
+		const utente = await admin.firestore().collection('users').where("email","==",email).get();
+		if(utente.empty){
+			req.session.error = 'Utente non trovato.';
+			return res.redirect('/gestione-utenti-sospesi');
+		}
+		const utenteData = utente.docs[0];
+		await utenteData.ref.update({
+			stato_profilo: 'attivo'
+		});
+
+		const utenteSospeso = await admin.firestore().collection('utentiSospesi').where("email","==",email).get();
+		if(utenteSospeso.empty){
+			req.session.error = 'Utente Sospeso non trovato.';
+			return res.redirect('/gestione-utenti-sospesi');
+		}
+		const utenteSospesoData = utenteSospeso.docs[0];
+		await utenteSospesoData.ref.delete();
+
+		req.session.success = 'Utente sbloccato con successo.';
+		res.redirect('/gestione-utenti-sospesi');
+	}
+	catch (error) {
+		console.error('Errore nello sblocco dell\'utente:', error);
+		req.session.error = 'Errore nello sblocco dell\'utente.';
+		res.redirect('/gestione-utenti-sospesi');
+	}
 });
 
 
 app.get('/compiti-tecnici', (req, res) => {
+	
 	res.render('compiti-tecnici', {
 		title: 'Compiti Tecnici',
 		currentPage: null
@@ -588,36 +704,122 @@ app.get('/compiti-tecnici', (req, res) => {
 });
 
 app.get('/avvia-corsa', async (req, res) => {
-	try {
-		// Recupera i parcheggi
-		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
-		const parcheggi = parcheggiSnapshot.docs.map(doc => ({
-		  id: doc.id,
-		  ...doc.data()
-		}));
-	
-		// Recupera i mezzi
-		const mezziSnapshot = await admin.firestore().collection('mezzi').get();
-		const mezzi = mezziSnapshot.docs.map(doc => ({
-		  id: doc.id,
-		  ...doc.data()
-		}));
-	
-		res.render('avvia-corsa', {
-		  title: 'Avvia Corsa',
-		  currentPage: null,
-		  parcheggi,
-		  mezzi
-		});
-	  } catch (error) {
-		console.error('Errore nel recupero dei dati:', error);
-		res.render('avvia-corsa', {
-		  title: 'Avvia Corsa',
-		  currentPage: null,
-		  parcheggi: [],
-		  mezzi: []
-		});
-	}
+  try {
+    const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
+    const parcheggi = parcheggiSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    const mezziSnapshot = await admin.firestore().collection('mezzi').get();
+    const mezzi = mezziSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    const selectedParcheggio = req.session.selectedParcheggio || null;
+    const error = req.session.error || null;
+    const success = req.session.success || null;
+    const rideSummary = req.session.rideSummary || null;
+    const modalCorsaAttiva = req.session.modalCorsaAttiva || false;
+	const modalRiepilogo = req.session.modalRiepilogo || false;
+	delete req.session.modalRiepilogo;
+
+    // 🔁 Recupero startTime della corsa attiva (per timer)
+    let corsaStartTime = null;
+    if (req.user) {
+      const rideSnap = await admin.firestore()
+        .collection('rides')
+        .where('userId', '==', req.user.uid)
+        .where('status', '==', 'attiva')
+        .limit(1)
+        .get();
+
+      if (!rideSnap.empty) {
+        corsaStartTime = rideSnap.docs[0].data().startTime.toDate().toISOString();
+      }
+    }
+
+    // ✅ PULIZIA sessione
+    delete req.session.selectedParcheggio;
+    delete req.session.rideSummary;
+    delete req.session.error;
+    delete req.session.success;
+    delete req.session.modalCorsaAttiva;
+
+    // ✅ FINALMENTE render
+    res.render('avvia-corsa', {
+      title: 'Avvia Corsa',
+      currentPage: null,
+      parcheggi,
+      mezzi,
+      selectedParcheggio,
+      rideSummary,
+      error,
+      success,
+      modalCorsaAttiva,
+      corsaStartTime,
+	  modalRiepilogo
+    });
+
+  } catch (error) {
+    console.error('Errore nel recupero dei dati:', error);
+    res.render('avvia-corsa', {
+      title: 'Avvia Corsa',
+      currentPage: null,
+      parcheggi: [],
+      mezzi: []
+    });
+  }
+});
+
+app.post('/avvia-corsa', async (req, res) => {
+  const { mezzoId, parcheggio } = req.body;
+  req.session.selectedParcheggio = parcheggio;
+  const uid = req.user.uid;
+
+  if (!uid || !mezzoId || !parcheggio) {
+    req.session.error = 'Dati mancanti per avviare la corsa.';
+    return res.redirect('/avvia-corsa');
+  }
+
+  try {
+    const mezzoSnap = await admin.firestore()
+      .collection('mezzi')
+      .where('id', '==', Number(mezzoId))
+      .limit(1)
+      .get();
+
+    if (mezzoSnap.empty) throw new Error('Mezzo non trovato');
+
+    const mezzoDoc = mezzoSnap.docs[0];
+    const mezzo = mezzoDoc.data();
+
+    if (mezzo.stato !== 'Disponibile') {
+      req.session.error = 'Il mezzo selezionato non è disponibile.';
+      return res.redirect('/avvia-corsa');
+    }
+
+    await admin.firestore().collection('rides').add({
+      userId: uid,
+      mezzoId: Number(mezzoId),
+      mezzoTipo: mezzo.tipo,
+      parcheggioPartenza: parcheggio,
+      startTime: admin.firestore.FieldValue.serverTimestamp(),
+      status: 'attiva',
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    await mezzoDoc.ref.update({ stato: 'Non disponibile' });
+
+    req.session.success = 'Corsa avviata con successo!';
+	req.session.modalCorsaAttiva = true;
+    res.redirect('/avvia-corsa');
+  } catch (error) {
+    console.error('Errore avvio corsa:', error);
+    req.session.error = 'Errore durante l\'avvio della corsa.';
+    res.redirect('/avvia-corsa');
+  }
 });
 
 app.get('/stato-parcheggio', async (req, res) => {
@@ -679,10 +881,19 @@ app.post('/aggiungi-parcheggio', async (req, res) => {
 			nuovoId = last.id + 1;
 		}
 
+		const coordinates = await getCoordinates(via);
+
+        if (!coordinates) {
+            req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
+            return res.redirect('/stato-parcheggio');
+        }
+
 		await admin.firestore().collection('parcheggi').add({
 			id: nuovoId,
 			nome,
-			via
+			via,
+			latitudine: coordinates.lat,
+            longitudine: coordinates.lon
 		});
 
 		req.session.success = 'Parcheggio aggiunto con successo.';
@@ -732,6 +943,101 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 		req.session.error = "Errore durante l'aggiunta del mezzo.";
 		res.redirect('/stato-parcheggio');
 	}
+});
+
+app.post('/termina-corsa', async (req, res) => {
+  const { parcheggioArrivo, problemi, batteria, danni } = req.body;
+  const uid = req.user?.uid;
+  if (!uid) return res.redirect('/login');
+
+  try {
+    const rideSnap = await admin.firestore()
+      .collection('rides')
+      .where('userId', '==', uid)
+      .where('status', '==', 'attiva')
+      .limit(1)
+      .get();
+
+    if (rideSnap.empty) throw new Error('Nessuna corsa attiva trovata.');
+
+    const rideDoc = rideSnap.docs[0];
+    const rideData = rideDoc.data();
+
+    const startTime = rideData.startTime.toDate();
+    const endTime = new Date();
+
+	const durataMinuti = req.body.durataClient
+  	? Number(req.body.durataClient)
+ 	 : Math.ceil((endTime - startTime) / 60000);
+	 
+   // Normalizzazione mezzoTipo per combaciare con tariffe.mezzo
+let mezzoNormalizzato = rideData.mezzoTipo;
+
+if (mezzoNormalizzato.toLowerCase() === 'bici') {
+  mezzoNormalizzato = 'Bicicletta';
+} else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') {
+  mezzoNormalizzato = 'Bicicletta elettrica';
+} else if (mezzoNormalizzato.toLowerCase() === 'monopattino') {
+  mezzoNormalizzato = 'Monopattino';
+}
+
+const tariffeSnap = await admin.firestore()
+  .collection('tariffe')
+  .where('mezzo', '==', mezzoNormalizzato)
+  .limit(1)
+  .get();
+
+    if (tariffeSnap.empty) throw new Error('Tariffa non trovata');
+    const tariffa = tariffeSnap.docs[0].data();
+    const costo = tariffa.costoFisso + durataMinuti * tariffa.costoMinuto;
+
+    const userRef = admin.firestore().collection('users').doc(uid);
+    const userDoc = await userRef.get();
+    const credito = userDoc.data().credito || 0;
+    const nuovoCredito = credito - costo;
+
+   await rideDoc.ref.update({
+  parcheggioArrivo: parcheggioArrivo || 'non specificato',
+  problemi: problemi || '',
+  batteria: batteria ? Number(batteria) : null,
+  danni: danni || '',
+  endTime: admin.firestore.Timestamp.fromDate(endTime),
+  durataMinuti,
+  costo,
+  status: 'completata'
+});
+
+    const mezzoSnap = await admin.firestore()
+      .collection('mezzi')
+      .where('id', '==', rideData.mezzoId)
+      .limit(1)
+      .get();
+
+    if (!mezzoSnap.empty) {
+      await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
+    }
+
+    if (nuovoCredito < 0) {
+      await userRef.update({ stato_profilo: 'sospeso' });
+    } else {
+      await userRef.update({ credito: nuovoCredito });
+    }
+
+    req.session.rideSummary = {
+      durata: durataMinuti,
+      costo: costo.toFixed(2),
+      credito: nuovoCredito.toFixed(2),
+      stato: nuovoCredito < 0 ? 'sospeso' : 'attivo'
+    };
+
+	req.session.modalRiepilogo = true;
+
+    res.redirect('/avvia-corsa');
+  } catch (err) {
+    console.error('Errore termina corsa:', err);
+    req.session.error = 'Errore nel completamento corsa.';
+    res.redirect('/avvia-corsa');
+  }
 });
 
 app.listen(port, () => {

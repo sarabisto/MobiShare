@@ -15,25 +15,27 @@
                 <tr>
                     <th>Nome Utente</th>
                     <th>Motivo Sospensione</th>
-                    <th>Durata</th>
+                    <th>Numero Sospensioni</th>
+                    <th>Credito Necessario</th>
                     <th>Azioni</th>
                 </tr>
             </thead>
             <tbody>
-                <% ;[
-                    { id: 'u1', nome: 'Mario Rossi', motivo: 'Comportamento scorretto', durata: '7 giorni' },
-                    { id: 'u2', nome: 'Lucia Bianchi', motivo: 'Pagamento mancato', durata: '3 giorni' },
-                    { id: 'u3', nome: 'Gianni Verdi', motivo: 'Abuso del servizio', durata: 'indefinita' }
-                ].forEach(u => { %>
+                <% utenti.forEach(u => { %>
                     <tr>
                         <td><%= u.nome %></td>
                         <td><%= u.motivo %></td>
-                        <td><%= u.durata %></td>
+                        <td><%= u.numeroSospensioni %></td>
+                        <td><%= u.creditoNecessario %> €</td>
                         <td>
-                            <form action="/unsuspend-user" method="POST" class="d-inline">
-                                <input type="hidden" name="userId" value="<%= u.id %>">
+                            <%if (u.creditoNecessario==0) {%>  
+                            <form action="/sblocca-utente" method="POST" class="d-inline">
+                                <input type="hidden" name="email" id="email" value="<%= u.email %>">
                                 <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
                             </form>
+                            <% } else {%>
+                                <button type="submit" class="btn btn-success btn-sm" disabled>Sblocca</button>
+                            <% } %>
                         </td>
                     </tr>
                 <% }) %>
