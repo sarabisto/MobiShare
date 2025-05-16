@@ -6,7 +6,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
 <main class="profile-container container mt-4 mb-4 flex-grow-1">
-    <div class="position-relative">
+    <div class="position-relative modal-aligned2">
         <h1 class="profile-title text-center mb-3" style="font-size: 1.8rem;">Il mio profilo</h1>
 
         <div class="card profile-card mx-auto shadow rounded-3" style="max-width: 600px;">
@@ -48,8 +48,8 @@
     <div class="modal fade" id="modificaProfiloModal" tabindex="-1" aria-labelledby="modificaProfiloModalLabel"
         aria-hidden="true">
         <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header bg-primary text-white py-2">
+            <div class="modal-content modal-aligned">
+                <div class="modal-header bg-primary text-white py-2 color-nav">
                     <h5 class="modal-title fs-6" id="modificaProfiloModalLabel">Modifica Profilo</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
                         aria-label="Close"></button>
@@ -66,22 +66,11 @@
                             <input type="email" class="form-control form-control-sm" id="email" name="email"
                                 value="<%= user.email %>" required>
                         </div>
-                        <div class="mb-2">
-                            <label for="password" class="form-label small">Nuova Password</label>
-                            <input type="password" class="form-control form-control-sm" id="password"
-                                name="password" placeholder="Lascia vuoto per non modificare">
-                            <div class="form-text small">Minimo 8 caratteri</div>
-                        </div>
-                        <div class="mb-2">
-                            <label for="confirmPassword" class="form-label small">Conferma Password</label>
-                            <input type="password" class="form-control form-control-sm" id="confirmPassword"
-                                name="confirmPassword" placeholder="Conferma la nuova password">
-                        </div>
                     </div>
                     <div class="modal-footer py-2">
                         <button type="button" class="btn btn-sm btn-secondary"
                             data-bs-dismiss="modal">Annulla</button>
-                        <button type="submit" class="btn btn-sm btn-primary">Salva Modifiche</button>
+                        <button type="submit" class="btn btn-sm  color-nav">Salva Modifiche</button>
                     </div>
                 </form>
             </div>
