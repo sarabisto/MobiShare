@@ -42,75 +42,65 @@ try {
 // Configurazioni MQTT
 const MQTT_HOST = process.env.MQTT_HOST || 'localhost';
 const MQTT_PORT = process.env.MQTT_PORT || 1883;
-const SERVER_UID = 'server-uid'; // UID riservato per il server
-
-async function createServerMqttToken() {
-	try {
-		const customToken = await admin.auth().createCustomToken(SERVER_UID);
-		console.log('Token personalizzato per il server generato con successo');
-		return customToken;
-	} catch (error) {
-		console.error('Errore nella generazione del token per il server:', error);
-		throw error;
-	}
-}
 
 let mqttClient;
 
-async function connectMqttClient() {
-    try {
-        const customToken = await createServerMqttToken();
-        const { initializeApp } = require('firebase/app');
-        const { getAuth, signInWithCustomToken } = require('firebase/auth');
-        
-        const firebaseClientApp = initializeApp({
-            apiKey: process.env.FIREBASE_API_KEY,
-            authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-            projectId: process.env.FIREBASE_PROJECT_ID,
-        });
-        
-        const auth = getAuth(firebaseClientApp);
-        const userCredential = await signInWithCustomToken(auth, customToken);
-        const idToken = await userCredential.user.getIdToken();
-        
-        mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
-            username: SERVER_UID,
-            password: idToken
-        });
-        
-        mqttClient.on('connect', () => {
-            console.log('Server connesso al broker MQTT con token personalizzato');
-            mqttClient.subscribe('mobishare/test', (err) => {
-                if (err) {
-                    console.error('Errore nella sottoscrizione al topic di test:', err);
-                } else {
-                    console.log('Sottoscritto al topic mobishare/test');
-                }
-            });
-        });
-        
-        mqttClient.on('message', (topic, message) => {
-            console.log(`Messaggio ricevuto su ${topic}: ${message.toString()}`);
-            // Qui puoi gestire i messaggi ricevuti, ad esempio aggiornare un database o inviare notifiche agli utenti
-        });
-        
-        mqttClient.on('error', (err) => {
-            console.error('Errore nella connessione MQTT:', err);
-        });
-        
-        mqttClient.on('close', () => {
-            console.log('Connessione MQTT chiusa');
-        });
-    } catch (error) {
-        console.error('Errore nella connessione al broker MQTT:', error);
-        console.log('Tentativo di riconnessione tra 5 secondi...');
-        setTimeout(connectMqttClient, 5000);
-    }
-    
+async function connectMqttClient(userId) {
+	try {
+		if (!userId) {
+			throw new Error('User ID non fornito per la connessione MQTT');
+		}
+		
+		const customToken = await admin.auth().createCustomToken(userId);
+		const { initializeApp } = require('firebase/app');
+		const { getAuth, signInWithCustomToken } = require('firebase/auth');
+		
+		const firebaseClientApp = initializeApp({
+			apiKey: process.env.FIREBASE_API_KEY,
+			authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+			projectId: process.env.FIREBASE_PROJECT_ID,
+		});
+		
+		const auth = getAuth(firebaseClientApp);
+		const userCredential = await signInWithCustomToken(auth, customToken);
+		const idToken = await userCredential.user.getIdToken();
+		
+		mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
+			username: userId,
+			password: idToken
+		});
+		
+		mqttClient.on('connect', () => {
+			console.log(`Utente ${userId} connesso al broker MQTT`);
+			mqttClient.subscribe('mobishare/test', (err) => {
+				if (err) {
+					console.error('Errore nella sottoscrizione al topic di test:', err);
+				} else {
+					console.log('Sottoscritto al topic mobishare/test');
+				}
+			});
+		});
+		
+		mqttClient.on('message', (topic, message) => {
+			console.log(`Messaggio ricevuto su ${topic} da ${userId}: ${message.toString()}`);
+		});
+		
+		mqttClient.on('error', (err) => {
+			console.error(`Errore nella connessione MQTT per ${userId}:`, err);
+		});
+		
+		mqttClient.on('close', () => {
+			console.log(`Connessione MQTT chiusa per ${userId}`);
+		});
+		
+	} catch (error) {
+		console.error(`Errore nella connessione al broker MQTT per ${userId}:`, error);
+		console.log('Tentativo di riconnessione tra 5 secondi...');
+		setTimeout(() => connectMqttClient(userId), 5000);
+	}
 }
 
-//connectMqttClient();
-//connectMqttClient();
+connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -479,6 +469,76 @@ app.get('/api/mqtt-token', async (req, res) => {
 		});
 	} catch (error) {
 		res.status(500).json({ error: 'Errore nel recupero dei veicoli' });
+	}
+});
+
+app.get('/controllo-luci', async (req, res) => {
+	if (!req.user || req.user.ruolo !== 'gestore') {
+		req.session.error = 'Accesso riservato ai gestori';
+		return res.redirect('/');
+	}
+	
+	try {
+		await connectMqttClient(req.user.uid);
+		
+		res.render('controllo-luci', {
+			title: 'Controllo Luci',
+			currentPage: 'controllo-luci',
+			statoLuce1: 'sconosciuto',
+			statoLuce2: 'sconosciuto',
+			success: req.session.success,
+			error: req.session.error
+		});
+		
+		delete req.session.success;
+		delete req.session.error;
+	} catch (error) {
+		console.error('Errore connessione MQTT:', error);
+		req.session.error = 'Errore di connessione al sistema di controllo';
+		res.redirect('/');
+	}
+});
+
+app.post('/controllo-luci', async (req, res) => {
+	if (!req.user || req.user.ruolo !== 'gestore') {
+		req.session.error = 'Accesso riservato ai gestori';
+		return res.redirect('/');
+	}
+	
+	const { luceId, azione } = req.body;
+	
+	if (!luceId || !azione) {
+		req.session.error = 'Parametri mancanti';
+		return res.redirect('/controllo-luci');
+	}
+	
+	try {
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		const messaggio = {
+			luceId: parseInt(luceId),
+			stato: azione === 'accendi',
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		mqttClient.publish('mobishare/luci', JSON.stringify(messaggio), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore nella pubblicazione:', err);
+				req.session.error = 'Errore nell\'invio del comando';
+				return res.redirect('/controllo-luci');
+			}
+			
+			console.log(`Comando luce inviato da ${req.user.uid}:`, messaggio);
+			req.session.success = `Comando inviato: Luce ${luceId} ${azione === 'accendi' ? 'accesa' : 'spenta'}`;
+			return res.redirect('/controllo-luci');
+		});
+	} catch (error) {
+		console.error('Errore nel controllo luci:', error);
+		req.session.error = 'Errore nel controllo delle luci: ' + error.message;
+		return res.redirect('/controllo-luci');
 	}
 });
 
