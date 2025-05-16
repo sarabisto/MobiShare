@@ -148,3 +148,8 @@ body{
     height: 100%;
     border: 0;
 }
+
+.value{
+    font-family: "Inter", sans-serif;
+    font-size: 1.2em;
+}
