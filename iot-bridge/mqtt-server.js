@@ -18,13 +18,47 @@ try {
 const aedes = require('aedes')();
 const net = require('net');
 const http = require('http');
+const axios = require('axios');
 const websocketStream = require('websocket-stream');
+const HUE_EMULATOR_BASE_URL = 'http://localhost:8300/api';
+let HUE_USERNAME = null;
 
 const mqttPort = process.env.MQTT_PORT || 1883;
 const wsPort = process.env.MQTT_WS_PORT || 9001;
 
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
+
+async function registerHueUser() {
+	try {
+		const response = await axios.post(`${HUE_EMULATOR_BASE_URL}`, {
+			devicetype: 'mqtt-server#mqtt'
+		});
+		// La risposta è un array con oggetto success o error
+		if (response.data && Array.isArray(response.data)) {
+			const result = response.data[0];
+			if (result.success && result.success.username) {
+				HUE_USERNAME = result.success.username;
+				console.log(`Hue Emulator username registrato: ${HUE_USERNAME}`);
+				return HUE_USERNAME;
+			} else if (result.error && result.error.description) {
+				console.error('Errore registrazione Hue user:', result.error.description);
+			}
+		}
+	} catch (err) {
+		console.error('Errore durante registrazione Hue user:', err.message);
+	}
+	return null;
+}
+
+aedes.on('client', (client) => {
+	console.log('Nuovo client connesso:', {
+		id: client.id,
+		userId: client.userId || 'non autenticato',
+		ruolo: client.ruolo || 'non definito',
+		ip: client.conn.remoteAddress
+	});
+});
 
 aedes.authenticate = async (client, username, password, callback) => {
 	try {
@@ -33,21 +67,6 @@ aedes.authenticate = async (client, username, password, callback) => {
 			return callback(null, false);
 		}
 		
-		if (username === 'server-uid') {
-			// Verifica il token personalizzato per il server
-			const decodedToken = await admin.auth().verifyIdToken(password.toString());
-			if (decodedToken.uid === 'server-uid') {
-				console.log('Server autenticato con successo');
-				client.userId = username;
-				client.ruolo = 'server'; // Ruolo speciale per il server
-				return callback(null, true);
-			} else {
-				console.log('Token non valido per server-uid');
-				return callback(null, false);
-			}
-		}
-		
-		// Autenticazione per utenti normali (già presente nel tuo codice)
 		const { success, uid, ruolo } = await verifyMqttAuth(username, password.toString());
 		if (success) {
 			console.log(`Authenticated: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
@@ -64,7 +83,7 @@ aedes.authenticate = async (client, username, password, callback) => {
 	}
 };
 
-// Autorizzazione alla pubblicazione
+
 aedes.authorizePublish = (client, packet, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -72,11 +91,18 @@ aedes.authorizePublish = (client, packet, callback) => {
 	
 	const topic = packet.topic;
 	
-	if (client.ruolo === 'server' && topic === 'mobishare/test') {
+	if (topic === 'mobishare/test') {
 		if (client.ruolo === 'gestore') {
 			return callback(null);
 		}
-		return callback(new Error('Solo i gestori possono pubblicare status'));
+		return callback(new Error('Solo i gestori possono pubblicare su questo topic'));
+	}
+	
+	if (topic === 'mobishare/luci') {
+		if (client.ruolo === 'gestore') {
+			return callback(null);
+		}
+		return callback(new Error('Solo i gestori possono controllare le luci'));
 	}
 	
 	callback(new Error('Unauthorized topic'));
@@ -88,7 +114,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 		return callback(new Error('Unauthorized'));
 	}
 	
-	if (client.ruolo === 'server') {
+	if (['server', 'gestore'].includes(client.ruolo)) {
 		return callback(null, sub);
 	}
 	
@@ -98,9 +124,31 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 aedes.on('publish', async (packet, client) => {
 	if (!client) return;
 	
+	console.log(`Messaggio pubblicato da utente: ${client.userId} con ruolo: ${client.ruolo}`);
+	
 	try {
 		const topic = packet.topic;
 		const message = packet.payload.toString();
+		
+		if (topic === 'mobishare/luci') {
+			try {
+				const { luceId, stato } = JSON.parse(message);
+				
+				if (typeof luceId !== 'number' || typeof stato !== 'boolean') {
+					throw new Error('Formato payload non valido');
+				}
+				
+				const res = await axios.put(
+					`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${luceId}/state`,
+					{ on: stato }
+				);
+				
+				console.log(`Stato luce ${luceId} aggiornato:`, res.data);
+			} catch (err) {
+				console.error('Errore comando luce:', err.message);
+			}
+		}
+		
 		
 		if (topic === 'mobishare/test') {
 			console.log(`Messaggio di test ricevuto: ${message}`);
@@ -112,12 +160,26 @@ aedes.on('publish', async (packet, client) => {
 	}
 });
 
-function startMqttServer() {
+async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
+	const start = Date.now();
+	while (Date.now() - start < timeoutMs) {
+		const registered = await registerHueUser();
+		if (registered) return true;
+		console.log('Link button non premuto, riprovo tra 5 secondi...');
+		await new Promise(r => setTimeout(r, intervalMs));
+	}
+	return false;
+}
+
+
+async function startMqttServer() {
+	await waitForHueLinkButton();
+	
 	tcpServer.listen(mqttPort, () => {
 		console.log(`MQTT TCP server listening on port ${mqttPort}`);
 	});
 	
-	websocketStream.createServer({ server: httpServer }, aedes.handle);
+	websocketStream.createServer({server: httpServer}, aedes.handle);
 	httpServer.listen(wsPort, () => {
 		console.log(`MQTT WebSocket server listening on port ${wsPort}`);
 	});
@@ -135,6 +197,24 @@ aedes.on('clientError', (client, err) => {
 
 aedes.on('connectionError', (client, err) => {
 	console.log(`Connection error (${client?.id || 'unknown'}):`, err.message);
+});
+
+aedes.on('clientDisconnect', (client) => {
+	console.log('Client disconnesso:', {
+		id: client.id,
+		userId: client.userId || 'non autenticato',
+		ruolo: client.ruolo || 'non definito',
+		ip: client.conn?.remoteAddress || 'indirizzo non disponibile'
+	});
+});
+
+aedes.on('clientDisconnect', (client) => {
+	console.log('Client disconnesso:', {
+		id: client.id,
+		userId: client.userId || 'non autenticato',
+		ruolo: client.ruolo || 'non definito',
+		ip: client.conn?.remoteAddress || 'indirizzo non disponibile'
+	});
 });
 
 module.exports = {
