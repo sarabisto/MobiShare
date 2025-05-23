@@ -1066,6 +1066,22 @@ app.post('/termina-corsa', async (req, res) => {
 		danniMultipli.push(dannoAltro.trim());
 		}
 
+	let puntiGuadagnati = 0;
+	if (rideData.mezzoTipo === 'Bicicletta') {
+	puntiGuadagnati = Math.floor(durataMinuti / 30) * 10;
+	await userRef.update({
+		puntiFedelta: admin.firestore.FieldValue.increment(puntiGuadagnati)
+	});
+	}
+
+	let puntiGuadagnati = 0;
+	if (rideData.mezzoTipo === 'Bicicletta') {
+	puntiGuadagnati = Math.floor(durataMinuti / 30) * 10;
+	await userRef.update({
+		puntiFedelta: admin.firestore.FieldValue.increment(puntiGuadagnati)
+	});
+	}
+
 	await rideDoc.ref.update({
 	parcheggioArrivo: Number(parcheggioArrivo) || 'non specificato',
 	feedback: feedback || '',
@@ -1074,8 +1090,10 @@ app.post('/termina-corsa', async (req, res) => {
 	endTime: admin.firestore.Timestamp.fromDate(endTime),
 	durataMinuti,
 	costo,
+	punti: puntiGuadagnati,
 	status: 'completata'
 	});
+
 
     const mezzoSnap = await admin.firestore()
       .collection('mezzi')
@@ -1109,6 +1127,42 @@ app.post('/termina-corsa', async (req, res) => {
     console.error('Errore termina corsa:', err);
     req.session.error = 'Errore nel completamento corsa.';
     res.redirect('/avvia-corsa');
+  }
+});
+
+app.post('/sposta-mezzo', async (req, res) => {
+  const { parcheggio_partenza, mezzo_id, parcheggio_destinazione } = req.body;
+
+  if (!mezzo_id || !parcheggio_destinazione) {
+    req.session.error = 'Dati mancanti per lo spostamento.';
+    return res.redirect('/stato-parcheggio');
+  }
+
+  try {
+    const mezziSnap = await admin.firestore()
+      .collection('mezzi')
+      .where('id', '==', Number(mezzo_id))
+      .limit(1)
+      .get();
+
+    if (mezziSnap.empty) {
+      req.session.error = 'Mezzo non trovato.';
+      return res.redirect('/stato-parcheggio');
+    }
+
+    const mezzoRef = mezziSnap.docs[0].ref;
+
+    await mezzoRef.update({
+      id_parcheggio: Number(parcheggio_destinazione)
+    });
+
+    req.session.success = 'Mezzo spostato con successo.';
+    return res.redirect('/stato-parcheggio');
+
+  } catch (error) {
+    console.error('Errore nello spostamento del mezzo:', error);
+    req.session.error = 'Errore durante lo spostamento del mezzo.';
+    return res.redirect('/stato-parcheggio');
   }
 });
 
