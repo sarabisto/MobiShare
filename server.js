@@ -253,12 +253,15 @@ app.get('/', async (req, res) => {
 
 			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
         	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
+			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
 
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
 				numeroUtentiSospesi: numeroUtentiSospesi,
-				parcheggi
+				parcheggi,
+				tariffe
 			});
 		}catch (error) {
 			console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -1097,6 +1100,35 @@ app.post('/termina-corsa', async (req, res) => {
     req.session.error = 'Errore nel completamento corsa.';
     res.redirect('/avvia-corsa');
   }
+});
+
+app.post('/gestione-credito-sospeso',async (req, res) =>{
+	if (!req.user) {
+        return res.redirect('/login');
+    }
+
+	const importo = Number(req.body.importoRicarica);
+	
+	try {
+        await admin.firestore().collection("users").doc(req.user.uid).update({
+            saldo: admin.firestore.FieldValue.increment(importo),
+			stato_profilo: "attivo"
+        });
+
+		await admin.firestore().collection('ricariche').add({
+			userId: req.user.uid,
+			importo: importo,
+			data: admin.firestore.FieldValue.serverTimestamp() 
+		});
+
+        req.session.success = 'Ricarica effettuata con successo!';
+        res.redirect('/');
+    } catch (error) {
+        console.error('Errore durante la ricarica:', error);
+        req.session.error = 'Errore durante la ricarica';
+        res.redirect('/');
+    }
+	res.redirect('/');
 });
 
 app.listen(port, () => {

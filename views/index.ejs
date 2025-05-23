@@ -24,18 +24,55 @@
                             <div class="col-md-6 bordo">
                                 <div class="credito-box">
                                     <i class="fs-1 text-primary mb-3"></i>
-                                    <h3 class="box">Credito attuale:</h3>
+                                    <h3 class="box">Credito attuale: <%= user.saldo %>€</h3>
                                     <form action="/gestione-credito" method="GET">
                                         <button class="btn btn-success button-utente" type="submit">Ricarica</button>
                                     </form>
                                 </div>
-                                <div class="corsa-box">
-                                    <h3 class="box">Storico corso recenti:</h3>
-                                    <a href="/avvia-corsa" class="btn btn-success button-utente">Avvia Corsa</a>                                </div>
-                            </div>
-                            <div class="col-md-6 p-4 div-map" s > 
-                                <div id="map-container" class="map-container">
-                                    
+                                <%if(user.stato_profilo=="attivo"){%>
+                                    <div class="corsa-box">
+                                        <h3 class="box">Vuoi avviare una corsa?</h3>
+                                        <a href="/avvia-corsa" class="btn btn-success button-utente">Avvia Corsa</a>                                </div>
+                                    </div>
+                                <%}else{%>
+                                    <div class="corsa-box">
+                                        <h3 class="box">Vuoi avviare una corsa?</h3>
+                                        <a href="" class="btn btn-success button-utente"  data-bs-toggle="modal" data-bs-target="#modalStatoNonAttivo">Avvia Corsa</a>                                </div>
+                                    </div>
+                                <%}%>
+                                <!--MODAL USER SOSPESO-->
+                                <div class="modal fade" id="modalStatoNonAttivo" tabindex="-1" aria-labelledby="modalStatoNonAttivoLabel" aria-hidden="true">
+                                    <div class="modal-dialog">
+                                        <div class="modal-content">
+                                            <div class="modal-header">
+                                                <h5 class="modal-title" id="modalStatoNonAttivoLabel">Attenzione</h5>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                                            </div>
+                                            <form id="form-ricarica" action="/gestione-credito-sospeso" method="POST">
+                                                <div class="modal-body">
+                                                    Il tuo profilo non è attivo. Non puoi avviare una corsa.<br>
+                                                    Per poter avviare una corsa, ricarica il tuo credito con un importo di almeno 30 minuti di utilizzo.<br>
+                                                    <label for="tipoMezzo" class="form-label mt-2">Seleziona il tipo di mezzo:</label>
+                                                    <select id="tipoMezzo" class="form-select">
+                                                        <option value="" selected disabled>-- Scegli mezzo --</option>
+                                                        <% tariffe.forEach(function(t) { %>
+                                                            <option value="<%= t.mezzo %>"><%= t.mezzo %></option>
+                                                        <% }); %>
+                                                    </select>
+                                                    <input type="hidden" id="importoRicarica" name="importoRicarica" value="">
+                                                    <div id="tariffe-mezzi" data-parcheggi='<%= JSON.stringify(tariffe) %>' hidden></div>
+                                                    <div id="totale-ricarica" class="mt-2"></div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-secondary">Ricarica</button>
+                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Chiudi</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 p-4 div-map" s > 
+                                <div id="map-container" class="map-container">   
                                 </div>             
                             </div>
                         </div>
@@ -111,8 +148,5 @@
 
 <div id="parcheggi-data" data-parcheggi='<%= JSON.stringify(parcheggi) %>' hidden></div>
 <script src="/js/mappa.js"></script>
+<script src="/js/index.js"></script>
 <%- include('partials/footer') %>
-
-
-
-
