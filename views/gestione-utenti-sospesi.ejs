@@ -21,24 +21,30 @@
                 </tr>
             </thead>
             <tbody>
-                <% utenti.forEach(u => { %>
+                <%if(utenti.length>0) {%>  
+                    <% utenti.forEach(u => { %>
+                        <tr>
+                            <td><%= u.nome %></td>
+                            <td><%= u.motivo %></td>
+                            <td><%= u.numeroSospensioni %></td>
+                            <td><%= u.creditoNecessario %> €</td>
+                            <td>
+                                <%if (u.creditoNecessario==0) {%>  
+                                <form action="/sblocca-utente" method="POST" class="d-inline">
+                                    <input type="hidden" name="email" id="email" value="<%= u.email %>">
+                                    <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
+                                </form>
+                                <% } else {%>
+                                    <button type="submit" class="btn btn-success btn-sm" disabled>Sblocca</button>
+                                <% } %>
+                            </td>
+                        </tr>
+                    <% }) %>
+                <%}else { %>
                     <tr>
-                        <td><%= u.nome %></td>
-                        <td><%= u.motivo %></td>
-                        <td><%= u.numeroSospensioni %></td>
-                        <td><%= u.creditoNecessario %> €</td>
-                        <td>
-                            <%if (u.creditoNecessario==0) {%>  
-                            <form action="/sblocca-utente" method="POST" class="d-inline">
-                                <input type="hidden" name="email" id="email" value="<%= u.email %>">
-                                <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
-                            </form>
-                            <% } else {%>
-                                <button type="submit" class="btn btn-success btn-sm" disabled>Sblocca</button>
-                            <% } %>
-                        </td>
+                        <td colspan="5" class="text-center">Nessun utente sospeso trovato.</td>
                     </tr>
-                <% }) %>
+                <% } %>
             </tbody>
         </table>
     </div>

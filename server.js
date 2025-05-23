@@ -101,7 +101,7 @@ async function connectMqttClient(userId) {
 	}
 }
 
-connectMqttClient();
+//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -629,7 +629,7 @@ app.get('/rate', async (req, res) => {
 });
 
 app.get('/gestione-utenti-sospesi', async(req, res) => {
-
+	const utentiSospesi = [];
 	try{
 		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
 		const utenti = utentiSnapshot.docs.map(doc => ({
@@ -641,20 +641,21 @@ app.get('/gestione-utenti-sospesi', async(req, res) => {
 			id: doc.id,
 			...doc.data()
 		}));
+		if(!utentiSospesiSnapshot.empty){
+			utentiSospesi = utenti.map(utente =>{
+				const sospensione = sospesi.find(s => s.email === utente.email || {});
+				return {
+					...utente,
+					motivo: sospensione.motivo,
+					creditoNecessario:sospensione.creditoNecessario
+				};
+			});
+		}
 
-		const utentiSospesi = utenti.map(utente =>{
-			const sospensione = sospesi.find(s => s.email === utente.email || {});
-			return {
-				...utente,
-				motivo: sospensione.motivo,
-				creditoNecessario:sospensione.creditoNecessario
-
-			};
-		});
 		res.render('gestione-utenti-sospesi', {
 			title: 'Gestione Utenti Sospesi',
 			currentPage: 'utenti-sospesi',
-			utenti:utentiSospesi
+			utenti:utentiSospesi,
 		});
 	}catch (error) {
 		console.error('Errore nel recupero degli utenti sospesi:', error);
