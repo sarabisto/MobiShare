@@ -36,3 +36,13 @@ if (form) {
     riepilogoModal.show();
   }
 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  const toggle = document.getElementById('dannoAltroToggle');
+  const input = document.getElementById('dannoAltroInput');
+  if (toggle && input) {
+    toggle.addEventListener('change', () => {
+      input.style.display = toggle.checked ? 'block' : 'none';
+    });
+  }
+});
