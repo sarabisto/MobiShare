@@ -723,10 +723,10 @@ app.get('/avvia-corsa', async (req, res) => {
     const success = req.session.success || null;
     const rideSummary = req.session.rideSummary || null;
     const modalCorsaAttiva = req.session.modalCorsaAttiva || false;
-	const modalRiepilogo = req.session.modalRiepilogo || false;
-	delete req.session.modalRiepilogo;
+    const modalRiepilogo = (req.session.modalRiepilogo && !req.session.rideSummary) || false;
+    delete req.session.modalRiepilogo;
 
-    // 🔁 Recupero startTime della corsa attiva (per timer)
+    // Recupero startTime della corsa attiva (per timer)
     let corsaStartTime = null;
     if (req.user) {
       const rideSnap = await admin.firestore()
@@ -741,14 +741,13 @@ app.get('/avvia-corsa', async (req, res) => {
       }
     }
 
-    // ✅ PULIZIA sessione
+    // PULIZIA sessione (sposta rideSummary DOPO il render)
     delete req.session.selectedParcheggio;
-    delete req.session.rideSummary;
     delete req.session.error;
     delete req.session.success;
     delete req.session.modalCorsaAttiva;
 
-    // ✅ FINALMENTE render
+    // RENDER
     res.render('avvia-corsa', {
       title: 'Avvia Corsa',
       currentPage: null,
@@ -760,8 +759,11 @@ app.get('/avvia-corsa', async (req, res) => {
       success,
       modalCorsaAttiva,
       corsaStartTime,
-	  modalRiepilogo
+      modalRiepilogo
     });
+
+    // Elimina rideSummary solo dopo il render
+    delete req.session.rideSummary;
 
   } catch (error) {
     console.error('Errore nel recupero dei dati:', error);
@@ -947,7 +949,7 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 });
 
 app.post('/termina-corsa', async (req, res) => {
-  const { parcheggioArrivo, problemi, batteria, danni } = req.body;
+  const { parcheggioArrivo, feedback, batteria, danni, dannoAltro } = req.body;
   const uid = req.user?.uid;
   if (!uid) return res.redirect('/login');
 
@@ -971,42 +973,49 @@ app.post('/termina-corsa', async (req, res) => {
   	? Number(req.body.durataClient)
  	 : Math.ceil((endTime - startTime) / 60000);
 	 
-   // Normalizzazione mezzoTipo per combaciare con tariffe.mezzo
-let mezzoNormalizzato = rideData.mezzoTipo;
+	// Normalizzazione mezzoTipo per combaciare con tariffe.mezzo
+	let mezzoNormalizzato = rideData.mezzoTipo;
 
-if (mezzoNormalizzato.toLowerCase() === 'bici') {
-  mezzoNormalizzato = 'Bicicletta';
-} else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') {
-  mezzoNormalizzato = 'Bicicletta elettrica';
-} else if (mezzoNormalizzato.toLowerCase() === 'monopattino') {
-  mezzoNormalizzato = 'Monopattino';
-}
+	if (mezzoNormalizzato.toLowerCase() === 'bici') {
+	mezzoNormalizzato = 'Bicicletta';
+	} else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') {
+	mezzoNormalizzato = 'Bicicletta elettrica';
+	} else if (mezzoNormalizzato.toLowerCase() === 'monopattino') {
+	mezzoNormalizzato = 'Monopattino';
+	}
 
-const tariffeSnap = await admin.firestore()
-  .collection('tariffe')
-  .where('mezzo', '==', mezzoNormalizzato)
-  .limit(1)
-  .get();
+	const tariffeSnap = await admin.firestore()
+	.collection('tariffe')
+	.where('mezzo', '==', mezzoNormalizzato)
+	.limit(1)
+	.get();
 
-    if (tariffeSnap.empty) throw new Error('Tariffa non trovata');
-    const tariffa = tariffeSnap.docs[0].data();
-    const costo = tariffa.costoFisso + durataMinuti * tariffa.costoMinuto;
+		if (tariffeSnap.empty) throw new Error('Tariffa non trovata');
+		const tariffa = tariffeSnap.docs[0].data();
+		const costo = tariffa.costoFisso + durataMinuti * tariffa.costoMinuto;
 
-    const userRef = admin.firestore().collection('users').doc(uid);
-    const userDoc = await userRef.get();
-    const credito = userDoc.data().credito || 0;
-    const nuovoCredito = credito - costo;
+		const userRef = admin.firestore().collection('users').doc(uid);
+		const userDoc = await userRef.get();
+		const credito = userDoc.data().credito || 0;
+		const nuovoCredito = credito - costo;
 
-   await rideDoc.ref.update({
-  parcheggioArrivo: parcheggioArrivo || 'non specificato',
-  problemi: problemi || '',
-  batteria: batteria ? Number(batteria) : null,
-  danni: danni || '',
-  endTime: admin.firestore.Timestamp.fromDate(endTime),
-  durataMinuti,
-  costo,
-  status: 'completata'
-});
+		let danniMultipli = danni || [];
+		if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
+
+		if (dannoAltro?.trim()) {
+		danniMultipli.push(dannoAltro.trim());
+		}
+
+	await rideDoc.ref.update({
+	parcheggioArrivo: parcheggioArrivo || 'non specificato',
+	feedback: feedback || '',
+	batteria: batteria ? Number(batteria) : null,
+	danni: danniMultipli.join(', '),
+	endTime: admin.firestore.Timestamp.fromDate(endTime),
+	durataMinuti,
+	costo,
+	status: 'completata'
+	});
 
     const mezzoSnap = await admin.firestore()
       .collection('mezzi')
@@ -1034,7 +1043,7 @@ const tariffeSnap = await admin.firestore()
 	req.session.modalRiepilogo = true;
 
     res.redirect('/avvia-corsa');
-  } catch (err) {
+  	} catch (err) {
     console.error('Errore termina corsa:', err);
     req.session.error = 'Errore nel completamento corsa.';
     res.redirect('/avvia-corsa');
