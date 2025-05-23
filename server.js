@@ -807,7 +807,7 @@ app.post('/avvia-corsa', async (req, res) => {
       userId: uid,
       mezzoId: Number(mezzoId),
       mezzoTipo: mezzo.tipo,
-      parcheggioPartenza: parcheggio,
+      parcheggioPartenza: Number(parcheggio),
       startTime: admin.firestore.FieldValue.serverTimestamp(),
       status: 'attiva',
       createdAt: admin.firestore.FieldValue.serverTimestamp()
@@ -1007,7 +1007,7 @@ app.post('/termina-corsa', async (req, res) => {
 		}
 
 	await rideDoc.ref.update({
-	parcheggioArrivo: parcheggioArrivo || 'non specificato',
+	parcheggioArrivo: Number(parcheggioArrivo) || 'non specificato',
 	feedback: feedback || '',
 	batteria: batteria ? Number(batteria) : null,
 	danni: danniMultipli.join(', '),
