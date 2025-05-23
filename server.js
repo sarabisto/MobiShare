@@ -253,15 +253,25 @@ app.get('/', async (req, res) => {
 
 			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
         	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+			
 			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
 			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
+			const utenteSospeso = await admin.firestore().collection('tariffe')
+			.where('email', '==', req.user.email)
+			.get();
+
+			let creditoNecessario = null;
+			if (!utenteSospeso.empty) {
+				creditoNecessario = utenteSospeso.docs[0].data().creditoNecessario;
+			}
 
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
 				numeroUtentiSospesi: numeroUtentiSospesi,
 				parcheggi,
-				tariffe
+				tariffe,
+				creditoNecessario
 			});
 		}catch (error) {
 			console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -1120,6 +1130,15 @@ app.post('/gestione-credito-sospeso',async (req, res) =>{
 			importo: importo,
 			data: admin.firestore.FieldValue.serverTimestamp() 
 		});
+
+		const sospesi = await admin.firestore()
+            .collection('utentiSospesi')
+            .where('email', '==', req.user.email)
+            .get();
+
+        sospesi.forEach(doc => {
+            doc.ref.delete();
+        });
 
         req.session.success = 'Ricarica effettuata con successo!';
         res.redirect('/');
