@@ -31,9 +31,9 @@ if (form) {
   }
 
   // Modal riepilogo dopo la fine corsa
-  if (window.modalRiepilogo === 'true') {
-    const riepilogoModal = new bootstrap.Modal(document.getElementById('modalRiepilogo'));
-    riepilogoModal.show();
+  if (modalRiepilogo == "true") {
+      var riepilogoModal = new bootstrap.Modal(document.getElementById('modalRiepilogo'));
+      riepilogoModal.show();
   }
 });
 

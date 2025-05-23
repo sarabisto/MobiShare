@@ -723,7 +723,7 @@ app.get('/avvia-corsa', async (req, res) => {
     const success = req.session.success || null;
     const rideSummary = req.session.rideSummary || null;
     const modalCorsaAttiva = req.session.modalCorsaAttiva || false;
-    const modalRiepilogo = (req.session.modalRiepilogo && !req.session.rideSummary) || false;
+    const modalRiepilogo = !!req.session.modalRiepilogo;
     delete req.session.modalRiepilogo;
 
     // Recupero startTime della corsa attiva (per timer)
@@ -935,7 +935,7 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 		await admin.firestore().collection('mezzi').add({
 			id: nuovoId,
 			tipo,
-			id_parcheggio,
+			id_parcheggio : Number(id_parcheggio),
 			stato: 'Disponibile',
 		});
 
