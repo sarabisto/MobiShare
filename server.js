@@ -676,7 +676,7 @@ app.get('/rate', async (req, res) => {
 });
 
 app.get('/gestione-utenti-sospesi', async(req, res) => {
-	const utentiSospesi = [];
+	let utentiSospesi = [];
 	try{
 		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
 		const utenti = utentiSnapshot.docs.map(doc => ({
