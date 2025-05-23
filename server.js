@@ -101,7 +101,7 @@ async function connectMqttClient(userId) {
 	}
 }
 
-connectMqttClient();
+//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -281,16 +281,63 @@ app.get('/gestione-credito', async (req, res) => {
     }
     
     try {
+		let dbRicariche = admin.firestore().collection('ricariche').where('userId','==', req.user.uid)
+		dbRicariche = await dbRicariche.orderBy('data', 'desc').get()
+
+		const listaRicariche = dbRicariche.docs.map(doc => ({
+			data: doc.data().data.toDate().toLocaleDateString('it-IT'),
+			importo: doc.data().importo
+		}));
+
         res.render('gestione-credito', {
             title: 'Gestione Credito',
             currentPage: null,
-            ricariche: [
-                { data: '2025-04-01', importo: 10 },
-                { data: '2025-03-20', importo: 20 },
-                { data: '2025-02-15', importo: 15 }
-            ]
+            ricariche: listaRicariche
         });
     } catch (error) {
+        console.error('Errore nel recupero del saldo utente:', error);
+        res.status(500).send('Errore interno del server');
+    }
+});
+
+app.post('/gestione-credito', async (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
+
+	try{
+		const totaleRicarica = Number(req.body.valoredacaricare);
+		const user = admin.firestore().collection('users').doc(req.user.uid);
+
+		if(totaleRicarica > 0){
+			await user.update({
+                saldo: admin.firestore.FieldValue.increment(totaleRicarica)
+            });
+
+			await admin.firestore().collection('ricariche').add({
+				userId: req.user.uid,
+				importo: totaleRicarica,
+				data: admin.firestore.FieldValue.serverTimestamp() //data di quando la query viene eseguita
+			});
+		}
+
+		let storicoRicariche = admin.firestore().collection('ricariche').where('userId','==', req.user.uid)
+		storicoRicariche = await storicoRicariche.orderBy('data', 'desc').get()
+		
+		const ricariche = storicoRicariche.docs.map(doc => ({
+			data: doc.data().data.toDate().toLocaleDateString('it-IT'),
+			importo: doc.data().importo
+		}));
+
+		res.render('gestione-credito', {
+            title: 'Gestione Credito',
+            currentPage: null,
+            ricariche: ricariche,
+			success: 'Ricarica effettuata con successo'
+        });
+
+
+	} catch (error) {
         console.error('Errore nel recupero del saldo utente:', error);
         res.status(500).send('Errore interno del server');
     }

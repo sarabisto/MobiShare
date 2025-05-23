@@ -22,12 +22,12 @@
     <div class="col-md-6">
       <div class="card shadow rounded-4 p-4 h-100">
         <h2 class="section-title">Ricarica credito</h2>
-        <form action="/recharge" method="POST" class="recharge-form">
-          <div class="mb-3">
-            <label for="amount" class="form-label">Importo (€)</label>
-            <input type="number" name="amount" id="amount" min="1" step="0.01" class="form-control" required>
-          </div>
-          <button type="submit" class="btn btn-success">Ricarica</button>
+        <form action="/gestione-credito" method="POST" class="recharge-form">
+            <div class="mb-3">
+              <label for="amount" class="form-label">Importo (€)</label>
+              <input type="number" name="valoredacaricare" id="amount" min="1" step="0.01" class="form-control" required>
+            </div>
+            <button type="submit" class="btn btn-success">Ricarica</button>
         </form>
       </div>
     </div>
