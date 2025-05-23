@@ -1053,6 +1053,14 @@ app.post('/termina-corsa', async (req, res) => {
 		danniMultipli.push(dannoAltro.trim());
 		}
 
+	let puntiGuadagnati = 0;
+	if (rideData.mezzoTipo === 'Bicicletta') {
+	puntiGuadagnati = Math.floor(durataMinuti / 30) * 10;
+	await userRef.update({
+		puntiFedelta: admin.firestore.FieldValue.increment(puntiGuadagnati)
+	});
+	}
+
 	await rideDoc.ref.update({
 	parcheggioArrivo: Number(parcheggioArrivo) || 'non specificato',
 	feedback: feedback || '',
@@ -1061,8 +1069,10 @@ app.post('/termina-corsa', async (req, res) => {
 	endTime: admin.firestore.Timestamp.fromDate(endTime),
 	durataMinuti,
 	costo,
+	punti: puntiGuadagnati,
 	status: 'completata'
 	});
+
 
     const mezzoSnap = await admin.firestore()
       .collection('mezzi')
