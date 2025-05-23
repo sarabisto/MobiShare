@@ -1,143 +1,197 @@
 <%- include('partials/header') %>
-<%- include('partials/navbar') %>
+  <%- include('partials/navbar') %>
 
-<!-- Fonts & CSS -->
-<link rel="stylesheet" href="/css/avvia-corsa.css">
-<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+    <!-- Fonts & CSS -->
+    <link rel="stylesheet" href="/css/avvia-corsa.css">
+    <link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
-<main class="container mt-5 mb-5 flex-grow-1">
-  <h1 class="page-title text-center mb-4">Avvia una corsa</h1>
+    <main class="container mt-5 mb-5 flex-grow-1">
+      <h1 class="page-title text-center mb-4">Avvia una corsa</h1>
 
-  <!-- Credito -->
-  <div class="text-center mb-4">
-    <div class="credito-box shadow-sm rounded-4 p-4 mx-auto">
-      <h5>Credito Disponibile</h5>
-      <p class="credito-importo">€ <%= user.credito || 0 %></p>
-    </div>
-    <% if (user.credito <= 0) { %>
-      <p class="text-danger mt-2">Credito insufficiente per avviare una corsa.</p>
-    <% } %>
-  </div>
-
-<% if (error) { %>
-  <div class="alert alert-danger text-center"><%= error %></div>
-<% } %>
-
-<% if (success) { %>
-  <div class="alert alert-success text-center"><%= success %></div>
-<% } %>
-
-  <!-- Selezione parcheggio -->
-  <form action="/avvia-corsa" method="POST">
-    <div class="mb-4">
-      <label for="parcheggio" class="form-label">Seleziona parcheggio</label>
-     <select name="parcheggio" id="parcheggio" class="form-select" required>
-  <% parcheggi.forEach(p => { %>
-    <option value="<%= p.id %>" <%= selectedParcheggio == p.id ? 'selected' : '' %>><%= p.nome %> - <%= p.via %></option>
-  <% }) %>
-</select>
-    </div>
-
-    <!-- Mezzi disponibili -->
-    <div class="mezzi-section mt-4">
-        <h5 class="mb-3">Mezzi disponibili:</h5>
-        <div id="errore-corsa" class="text-danger text-center mb-3" style="display: none;">
-            Seleziona un mezzo prima di avviare la corsa.
+      <!-- Credito -->
+      <div class="text-center mb-4">
+        <div class="credito-box shadow-sm rounded-4 p-4 mx-auto">
+          <h5>Credito Disponibile</h5>
+          <p class="credito-importo">€ <%= user.credito || 0 %>
+          </p>
         </div>
-        <div id="mezzi-container">
-          <p id="no-mezzi" class="text-muted text-center" style="display: none;">Mezzi non disponibili</p>
-            <% mezzi.forEach(m => { %>
-                <div class="mezzo-card shadow-sm rounded-4 p-3 mb-3" data-parcheggio="<%= m.id_parcheggio %>">
-                <label>
-                    <input type="radio" name="mezzoId" value="<%= m.id %>" <%= user.credito <= 0 ? 'disabled' : '' %>>
-                    <strong><%= m.tipo %> #<%= m.id %></strong> – <%= m.stato %>
-                </label>
+        <% if (user.credito <=0) { %>
+          <p class="text-danger mt-2">Credito insufficiente per avviare una corsa.</p>
+          <% } %>
+      </div>
+
+      <% if (error) { %>
+        <div class="alert alert-danger text-center">
+          <%= error %>
+        </div>
+        <% } %>
+
+          <% if (success) { %>
+            <div class="alert alert-success text-center">
+              <%= success %>
+            </div>
+            <% } %>
+
+              <!-- Selezione parcheggio -->
+              <form action="/avvia-corsa" method="POST">
+                <div class="mb-4">
+                  <label for="parcheggio" class="form-label">Seleziona parcheggio</label>
+                  <select name="parcheggio" id="parcheggio" class="form-select" required>
+                    <% parcheggi.forEach(p=> { %>
+                      <option value="<%= p.id %>" <%=selectedParcheggio==p.id ? 'selected' : '' %>><%= p.nome %> - <%=
+                            p.via %>
+                      </option>
+                      <% }) %>
+                  </select>
                 </div>
-            <% }) %>
+
+                <!-- Mezzi disponibili -->
+                <div class="mezzi-section mt-4">
+                  <h5 class="mb-3">Mezzi disponibili:</h5>
+                  <div id="errore-corsa" class="text-danger text-center mb-3" style="display: none;">
+                    Seleziona un mezzo prima di avviare la corsa.
+                  </div>
+                  <div id="mezzi-container">
+                    <p id="no-mezzi" class="text-muted text-center" style="display: none;">Mezzi non disponibili</p>
+                    <% mezzi.forEach(m=> { %>
+                      <div class="mezzo-card shadow-sm rounded-4 p-3 mb-3" data-parcheggio="<%= m.id_parcheggio %>">
+                        <label>
+                          <input type="radio" name="mezzoId" value="<%= m.id %>" <%=user.credito <=0 ? 'disabled' : ''
+                            %>>
+                          <strong>
+                            <%= m.tipo %> #<%= m.id %>
+                          </strong> – <%= m.stato %>
+                        </label>
+                      </div>
+                      <% }) %>
+                  </div>
+                </div>
+
+                <div class="text-center mt-4">
+                  <button type="submit" class="btn btn-success px-4" <%=user.credito <=0 ? 'disabled' : '' %>>Avvia
+                    corsa</button>
+                </div>
+              </form>
+    </main>
+
+    <!-- Modal Corsa in Corso -->
+    <div class="modal fade" id="modalTerminaCorsa" tabindex="-1" aria-labelledby="modalCorsaLabel" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalCorsaLabel">Corsa in corso</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+          </div>
+          <div class="modal-body">
+            <p><strong>Durata corsa: <span id="durata-corsa">00:00</span></strong></p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-danger" data-bs-dismiss="modal" data-bs-toggle="modal"
+              data-bs-target="#modalTermina">
+              Termina corsa
+            </button>
+          </div>
         </div>
-    </div>
-
-    <div class="text-center mt-4">
-      <button type="submit" class="btn btn-success px-4" <%= user.credito <= 0 ? 'disabled' : '' %>>Avvia corsa</button>
-    </div>
-  </form>
-</main>
-
-<!-- Modal Corsa in Corso -->
-<div class="modal fade" id="modalTerminaCorsa" tabindex="-1" aria-labelledby="modalCorsaLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="modalCorsaLabel">Corsa in corso</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-      </div>
-      <div class="modal-body">
-        <p><strong>Durata corsa: <span id="durata-corsa">00:00</span></strong></p>
-      </div>
-      <div class="modal-footer">
-        <form action="/termina-corsa" method="POST">
-          <input type="hidden" name="durataClient" id="durataClient">
-          <button type="submit" class="btn btn-danger">Termina corsa</button>
-        </form>
       </div>
     </div>
-  </div>
-</div>
 
-<!-- MODAL: RIEPILOGO -->
-<div class="modal fade" id="modalRiepilogo" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content rounded-4">
-      <div class="modal-header">
-        <h5 class="modal-title">Riepilogo Corsa</h5>
-        <button class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body">
-        <p><strong>Durata:</strong> <span id="durataCorsa"></span></p>
-        <form action="/termina-corsa" method="POST">
-          <div class="mb-3">
-            <label for="parcheggioArrivo" class="form-label">Parcheggio di arrivo</label>
-            <input type="text" name="parcheggioArrivo" class="form-control" required>
+    <!-- MODAL: TERMINA -->
+    <div class="modal fade" id="modalTermina" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4">
+          <div class="modal-header">
+            <h5 class="modal-title">Riepilogo Corsa</h5>
+            <button class="btn-close" data-bs-dismiss="modal"></button>
           </div>
-          <div class="mb-3">
-            <label for="problemi" class="form-label">Problemi riscontrati</label>
-            <textarea name="problemi" class="form-control" rows="2"></textarea>
+          <div class="modal-body">
+            <p><strong>Durata:</strong> <span id="durataCorsa"></span></p>
+            <form action="/termina-corsa" method="POST">
+              <div class="mb-3">
+                <label for="parcheggioArrivo" class="form-label">Parcheggio di arrivo</label>
+                <select name="parcheggioArrivo" class="form-select" required>
+                  <option value="">Seleziona un parcheggio...</option>
+                  <% parcheggi.forEach(p=> { %>
+                    <option value="<%= p.id %>">
+                      <%= p.nome %> – <%= p.via %>
+                    </option>
+                    <% }) %>
+                </select>
+              </div>
+              <div class="mb-3">
+                <label for="batteria" class="form-label">Batteria (se mezzo elettrico)</label>
+                <input type="number" name="batteria" class="form-control" min="0" max="100">
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Danni tecnici riscontrati</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1">
+                  <label class="form-check-label" for="danno1">Ruota danneggiata</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti"
+                    id="danno2">
+                  <label class="form-check-label" for="danno2">Freni non funzionanti</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3">
+                  <label class="form-check-label" for="danno3">Batteria scarica</label>
+                </div>
+                <!-- ALTRO -->
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" id="dannoAltroToggle">
+                  <label class="form-check-label" for="dannoAltroToggle">Altro...</label>
+                </div>
+
+                <input type="text" class="form-control mt-2" id="dannoAltroInput" name="dannoAltro"
+                  placeholder="Specifica altro danno..." style="display:none;">
+              </div>
+              <div class="mb-3">
+                <label for="feedback" class="form-label">Feedback sul servizio</label>
+                <textarea name="feedback" class="form-control" rows="2"></textarea>
+              </div>
+              <div class="text-center">
+                <button type="submit" class="btn btn-success" >Conferma e visualizza credito</button>
+                <a href="/gestione-credito" class="btn btn-outline-primary ms-3">Ricarica credito</a>
+              </div>
+            </form>
           </div>
-          <div class="mb-3">
-            <label for="batteria" class="form-label">Batteria (se mezzo elettrico)</label>
-            <input type="number" name="batteria" class="form-control" min="0" max="100">
-          </div>
-          <div class="mb-3">
-            <label for="danni" class="form-label">Danni tecnici</label>
-            <textarea name="danni" class="form-control" rows="2"></textarea>
-          </div>
-          <div class="text-center">
-            <button type="submit" class="btn btn-success">Conferma e visualizza credito</button>
-            <a href="/gestione-credito" class="btn btn-outline-primary ms-3">Ricarica credito</a>
-          </div>
-        </form>
-       <% if (rideSummary && typeof rideSummary === 'object') { %>
-  <hr>
-  <h5 class="mt-4 text-center">Riepilogo</h5>
-  <ul class="list-group list-group-flush text-start">
-    <li class="list-group-item">Durata: <strong><%= rideSummary.durata %> minuti</strong></li>
-    <li class="list-group-item">Costo: <strong>€<%= rideSummary.costo %></strong></li>
-    <li class="list-group-item">Credito residuo: <strong>€<%= rideSummary.credito %></strong></li>
-    <li class="list-group-item">Stato account: <strong><%= rideSummary.stato %></strong></li>
-  </ul>
-<% } %>
+        </div>
       </div>
     </div>
-  </div>
-</div>
 
+    <!-- MODAL: RIEPILOGO -->
+    <div class="modal fade" id="modalRiepilogo" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4">
+          <div class="modal-header">
+            <h5 class="modal-title">Riepilogo Corsa</h5>
+            <button class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <%if(rideSummary){%>
+            <ul class="list-group list-group-flush text-start shadow-sm rounded-4 p-4">
+              <li class="list-group-item">Durata: <strong>
+                  <%= rideSummary.durata %> minuti
+                </strong></li>
+              <li class="list-group-item">Costo: <strong>€<%= rideSummary.costo %></strong></li>
+              <li class="list-group-item">Credito residuo: <strong>€<%= rideSummary.credito %></strong></li>
+              <li class="list-group-item">Stato account: <strong>
+                  <%= rideSummary.stato %>
+                </strong></li>
+            </ul>
+            <% } %>
+          </div>
+        </div>
+      </div>
+    </div>
 
-<script src="js/avvia_corsa.js"></script>
-<script>
-  window.modalCorsaAttiva = "<%= modalCorsaAttiva %>";
-  window.corsaStartTime = "<%= corsaStartTime || '' %>";
-    window.modalRiepilogo = "<%= modalRiepilogo %>";
-</script>
-<script src="/js/auto_modal.js"></script>
-<%- include('partials/footer') %>
+    
+    <script src="js/avvia_corsa.js"></script>
+    <script>
+      window.modalCorsaAttiva = "<%= modalCorsaAttiva %>";
+      window.corsaStartTime = "<%= corsaStartTime || '' %>";
+      window.modalRiepilogo = "<%= modalRiepilogo %>";
+    </script>
+    <script src="/js/auto_modal.js"></script>
+    <%- include('partials/footer') %>

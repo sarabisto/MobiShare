@@ -31,8 +31,18 @@ if (form) {
   }
 
   // Modal riepilogo dopo la fine corsa
-  if (window.modalRiepilogo === 'true') {
-    const riepilogoModal = new bootstrap.Modal(document.getElementById('modalRiepilogo'));
-    riepilogoModal.show();
+  if (modalRiepilogo == "true") {
+      var riepilogoModal = new bootstrap.Modal(document.getElementById('modalRiepilogo'));
+      riepilogoModal.show();
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const toggle = document.getElementById('dannoAltroToggle');
+  const input = document.getElementById('dannoAltroInput');
+  if (toggle && input) {
+    toggle.addEventListener('change', () => {
+      input.style.display = toggle.checked ? 'block' : 'none';
+    });
   }
 });
