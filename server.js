@@ -1071,8 +1071,10 @@ app.post('/termina-corsa', async (req, res) => {
       .get();
 
     if (!mezzoSnap.empty) {
-      await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
-    }
+		await mezzoSnap.docs[0].ref.update({
+		stato: 'Disponibile',
+		id_parcheggio: Number(parcheggioArrivo) || 0
+		});    }
 
     if (nuovoCredito < 0) {
       await userRef.update({ stato_profilo: 'sospeso' });
