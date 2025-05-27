@@ -253,12 +253,25 @@ app.get('/', async (req, res) => {
 
 			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
         	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+			
+			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
+			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
+			const utenteSospeso = await admin.firestore().collection('tariffe')
+			.where('email', '==', req.user.email)
+			.get();
+
+			let creditoNecessario = null;
+			if (!utenteSospeso.empty) {
+				creditoNecessario = utenteSospeso.docs[0].data().creditoNecessario;
+			}
 
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
 				numeroUtentiSospesi: numeroUtentiSospesi,
-				parcheggi
+				parcheggi,
+				tariffe,
+				creditoNecessario
 			});
 		}catch (error) {
 			console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -1053,6 +1066,22 @@ app.post('/termina-corsa', async (req, res) => {
 		danniMultipli.push(dannoAltro.trim());
 		}
 
+	let puntiGuadagnati = 0;
+	if (rideData.mezzoTipo === 'Bicicletta') {
+	puntiGuadagnati = Math.floor(durataMinuti / 30) * 10;
+	await userRef.update({
+		puntiFedelta: admin.firestore.FieldValue.increment(puntiGuadagnati)
+	});
+	}
+
+	let puntiGuadagnati = 0;
+	if (rideData.mezzoTipo === 'Bicicletta') {
+	puntiGuadagnati = Math.floor(durataMinuti / 30) * 10;
+	await userRef.update({
+		puntiFedelta: admin.firestore.FieldValue.increment(puntiGuadagnati)
+	});
+	}
+
 	await rideDoc.ref.update({
 	parcheggioArrivo: Number(parcheggioArrivo) || 'non specificato',
 	feedback: feedback || '',
@@ -1061,8 +1090,10 @@ app.post('/termina-corsa', async (req, res) => {
 	endTime: admin.firestore.Timestamp.fromDate(endTime),
 	durataMinuti,
 	costo,
+	punti: puntiGuadagnati,
 	status: 'completata'
 	});
+
 
     const mezzoSnap = await admin.firestore()
       .collection('mezzi')
@@ -1071,8 +1102,10 @@ app.post('/termina-corsa', async (req, res) => {
       .get();
 
     if (!mezzoSnap.empty) {
-      await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
-    }
+		await mezzoSnap.docs[0].ref.update({
+		stato: 'Disponibile',
+		id_parcheggio: Number(parcheggioArrivo) || 0
+		});    }
 
     if (nuovoCredito < 0) {
       await userRef.update({ stato_profilo: 'sospeso' });
@@ -1095,6 +1128,80 @@ app.post('/termina-corsa', async (req, res) => {
     req.session.error = 'Errore nel completamento corsa.';
     res.redirect('/avvia-corsa');
   }
+});
+
+app.post('/sposta-mezzo', async (req, res) => {
+  const { parcheggio_partenza, mezzo_id, parcheggio_destinazione } = req.body;
+
+  if (!mezzo_id || !parcheggio_destinazione) {
+    req.session.error = 'Dati mancanti per lo spostamento.';
+    return res.redirect('/stato-parcheggio');
+  }
+
+  try {
+    const mezziSnap = await admin.firestore()
+      .collection('mezzi')
+      .where('id', '==', Number(mezzo_id))
+      .limit(1)
+      .get();
+
+    if (mezziSnap.empty) {
+      req.session.error = 'Mezzo non trovato.';
+      return res.redirect('/stato-parcheggio');
+    }
+
+    const mezzoRef = mezziSnap.docs[0].ref;
+
+    await mezzoRef.update({
+      id_parcheggio: Number(parcheggio_destinazione)
+    });
+
+    req.session.success = 'Mezzo spostato con successo.';
+    return res.redirect('/stato-parcheggio');
+
+  } catch (error) {
+    console.error('Errore nello spostamento del mezzo:', error);
+    req.session.error = 'Errore durante lo spostamento del mezzo.';
+    return res.redirect('/stato-parcheggio');
+  }
+});
+
+app.post('/gestione-credito-sospeso',async (req, res) =>{
+	if (!req.user) {
+        return res.redirect('/login');
+    }
+
+	const importo = Number(req.body.importoRicarica);
+	
+	try {
+        await admin.firestore().collection("users").doc(req.user.uid).update({
+            saldo: admin.firestore.FieldValue.increment(importo),
+			stato_profilo: "attivo"
+        });
+
+		await admin.firestore().collection('ricariche').add({
+			userId: req.user.uid,
+			importo: importo,
+			data: admin.firestore.FieldValue.serverTimestamp() 
+		});
+
+		const sospesi = await admin.firestore()
+            .collection('utentiSospesi')
+            .where('email', '==', req.user.email)
+            .get();
+
+        sospesi.forEach(doc => {
+            doc.ref.delete();
+        });
+
+        req.session.success = 'Ricarica effettuata con successo!';
+        res.redirect('/');
+    } catch (error) {
+        console.error('Errore durante la ricarica:', error);
+        req.session.error = 'Errore durante la ricarica';
+        res.redirect('/');
+    }
+	res.redirect('/');
 });
 
 app.listen(port, () => {
