@@ -7,67 +7,67 @@ html, body {
     background-size: cover;
     font-family: 'Inter', sans-serif;
     min-height: 100vh;
-  }
-  
-  main {
+}
+
+main {
     flex: 1;
-  }
-  
-  .page-title {
+}
+
+.page-title {
     font-family: 'Itim', cursive;
     font-size: 2.5rem;
     color: #2f4538;
-  }
-  
-  .credito-box {
+}
+
+.credito-box {
     background-color: #fff;
     width: 300px;
-  }
-  
-  .credito-importo {
+}
+
+.credito-importo {
     font-size: 2rem;
     color: #198754;
     font-weight: bold;
     margin: 0;
-  }
-  
-  .mezzi-section {
+}
+
+.mezzi-section {
     background-color: #fff;
     border-radius: 1.5rem;
     padding: 1.5rem;
-  }
-  
-  .mezzo-card {
-    background-color: #f9fff7;
-  }
-  
-  .mezzo-card input[type="radio"] {
-    margin-right: 10px;
-  }
+}
 
-  #ride-timer {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: #2f4538;
+.mezzo-card {
+    background-color: #f9fff7;
+}
+
+.mezzo-card input[type="radio"] {
+    margin-right: 10px;
+}
+
+#ride-timer {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #2f4538;
 }
 
 .modal-content {
-  background-color: #fff;
-  border-radius: 1.5rem;
-  padding: 1.5rem;
+    background-color: #fff;
+    border-radius: 1.5rem;
+    padding: 1.5rem;
 }
 
 .modal-title {
-  font-family: 'Itim', cursive;
-  color: #2f4538;
+    font-family: 'Itim', cursive;
+    color: #2f4538;
 }
 
 form textarea,
 form input[type="text"],
 form input[type="number"] {
-  font-family: 'Inter', sans-serif;
+    font-family: 'Inter', sans-serif;
 }
 
 .btn-success {
-  font-family: 'Inter', sans-serif;
+    font-family: 'Inter', sans-serif;
 }

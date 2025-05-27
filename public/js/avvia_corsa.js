@@ -25,10 +25,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const form = document.querySelector('form');
     const erroreBox = document.getElementById('errore-corsa');
-    
-    form.addEventListener('submit', (e) => {
-      submitBtn.disabled = true; // per evitare doppio invio
-    });
+	
+	const submitBtn = form.querySelector('button[type="submit"]');
+	form.addEventListener('submit', (e) => {
+		submitBtn.disabled = true;
+	});
 
     form.addEventListener('submit', (e) => {
     const selected = document.querySelector('input[name="mezzoId"]:checked');

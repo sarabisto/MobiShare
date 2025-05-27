@@ -1,0 +1,41 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+<link rel="stylesheet" href="/css/avvia-corsa.css">
+
+<main class="container mt-5 mb-5 flex-grow-1">
+    <h1 class="page-title text-center mb-4">Corsa in corso</h1>
+
+    <div class="text-center">
+        <div class="timer-display mb-4">
+            <h2 id="timer">00:00:00</h2>
+        </div>
+
+        <form action="/termina-corsa" method="POST">
+            <input type="hidden" name="durataClient" id="durataClient">
+            <button type="submit" class="btn btn-danger btn-lg">Termina corsa</button>
+        </form>
+    </div>
+</main>
+
+<script>
+	const startTime = new Date("<%= startTime %>");
+
+	function updateTimer() {
+		const now = new Date();
+		const diff = now - startTime;
+
+		const hours = Math.floor(diff / (1000 * 60 * 60));
+		const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+		const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+		document.getElementById('timer').textContent =
+			`${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+		document.getElementById('durataClient').value = Math.ceil(diff / 60000); // in minuti
+	}
+
+	updateTimer();
+	setInterval(updateTimer, 1000);
+</script>
+
+<%- include('partials/footer') %>
