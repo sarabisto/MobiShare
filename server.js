@@ -683,33 +683,16 @@ app.get('/rate', async (req, res) => {
 });
 
 app.get('/gestione-utenti-sospesi', async(req, res) => {
-	let utentiSospesi = [];
 	try{
 		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
 		const utenti = utentiSnapshot.docs.map(doc => ({
 			id: doc.id,
 			...doc.data()
 		}));
-		const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
-		const sospesi = utentiSospesiSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
-		if(!utentiSospesiSnapshot.empty){
-			utentiSospesi = utenti.map(utente =>{
-				const sospensione = sospesi.find(s => s.email === utente.email || {});
-				return {
-					...utente,
-					motivo: sospensione.motivo,
-					creditoNecessario:sospensione.creditoNecessario
-				};
-			});
-		}
-
 		res.render('gestione-utenti-sospesi', {
 			title: 'Gestione Utenti Sospesi',
 			currentPage: 'utenti-sospesi',
-			utenti:utentiSospesi,
+			utenti:utenti,
 		});
 	}catch (error) {
 		console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -730,14 +713,6 @@ app.post('/sblocca-utente', async (req, res) => {
 		await utenteData.ref.update({
 			stato_profilo: 'attivo'
 		});
-
-		const utenteSospeso = await admin.firestore().collection('utentiSospesi').where("email","==",email).get();
-		if(utenteSospeso.empty){
-			req.session.error = 'Utente Sospeso non trovato.';
-			return res.redirect('/gestione-utenti-sospesi');
-		}
-		const utenteSospesoData = utenteSospeso.docs[0];
-		await utenteSospesoData.ref.delete();
 
 		req.session.success = 'Utente sbloccato con successo.';
 		res.redirect('/gestione-utenti-sospesi');
@@ -926,8 +901,7 @@ app.post('/gestione-credito-sospeso',async (req, res) =>{
 	
 	try {
         await admin.firestore().collection("users").doc(req.user.uid).update({
-            saldo: importo,
-			stato_profilo: "attivo"
+            saldo: admin.firestore.FieldValue.increment(importo)
         });
 
 		await admin.firestore().collection('ricariche').add({
@@ -1297,15 +1271,6 @@ app.post('/termina-corsa', async (req, res) => {
 			await userRef.update({
 				saldo: saldoPostCorsa,
 				stato_profilo: 'sospeso'
-			});
-			
-			// Aggiungi a utenti sospesi se necessario
-			await admin.firestore().collection('utentiSospesi').add({
-				userId: uid,
-				email: userDoc.data().email,
-				motivo: 'Credito insufficiente',
-				creditoNecessario: Math.abs(saldoPostCorsa),
-				dataSospensione: admin.firestore.FieldValue.serverTimestamp()
 			});
 		} else {
 			await userRef.update({ saldo: saldoPostCorsa });

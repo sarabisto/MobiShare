@@ -16,7 +16,7 @@
                     <th>Nome Utente</th>
                     <th>Motivo Sospensione</th>
                     <th>Numero Sospensioni</th>
-                    <th>Credito Necessario</th>
+                    <th>Credito</th>
                     <th>Azioni</th>
                 </tr>
             </thead>
@@ -25,11 +25,11 @@
                     <% utenti.forEach(u => { %>
                         <tr>
                             <td><%= u.nome %></td>
-                            <td><%= u.motivo %></td>
+                            <td>Credito insufficiente</td>
                             <td><%= u.numeroSospensioni %></td>
-                            <td><%= u.creditoNecessario %> €</td>
+                            <td><%= u.saldo %> €</td>
                             <td>
-                                <%if (u.creditoNecessario==0) {%>  
+                                <%if (u.saldo>=0) {%>  
                                 <form action="/sblocca-utente" method="POST" class="d-inline">
                                     <input type="hidden" name="email" id="email" value="<%= u.email %>">
                                     <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
