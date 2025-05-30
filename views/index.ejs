@@ -25,7 +25,7 @@
                                         <div class="credito-box">
                                             <i class="fs-1 text-primary mb-3"></i>
                                             <h3 class="box">Credito attuale: <%= user.saldo %>€</h3>
-                                            <% if(user.stato_profilo=="attivo"){%>}
+                                            <% if(user.stato_profilo=="attivo"){%>
                                                 <form action="/gestione-credito" method="GET">
                                                     <button class="btn btn-success button-utente"
                                                         type="submit">Ricarica</button>
