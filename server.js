@@ -295,7 +295,7 @@ app.get('/gestione-credito', async (req, res) => {
 		dbRicariche = await dbRicariche.orderBy('data', 'desc').get()
 
 		const listaRicariche = dbRicariche.docs.map(doc => ({
-			data: doc.data().data.toDate().toLocaleDateString('it-IT'),
+			data: doc.data().data.toDate().toLocaleString('it-IT'),
 			importo: doc.data().importo
 		}));
 
@@ -311,46 +311,53 @@ app.get('/gestione-credito', async (req, res) => {
 });
 
 app.post('/gestione-credito', async (req, res) => {
-    if (!req.user) {
-        return res.redirect('/login');
-    }
-
-	try{
+	if (!req.user) {
+		return res.redirect('/login');
+	}
+	
+	try {
 		const totaleRicarica = Number(req.body.valoredacaricare);
-		const user = admin.firestore().collection('users').doc(req.user.uid);
-
-		if(totaleRicarica > 0){
-			await user.update({
-                saldo: admin.firestore.FieldValue.increment(totaleRicarica)
-            });
-
-			await admin.firestore().collection('ricariche').add({
-				userId: req.user.uid,
-				importo: totaleRicarica,
-				data: admin.firestore.FieldValue.serverTimestamp() //data di quando la query viene eseguita
-			});
+		
+		if (totaleRicarica <= 0) {
+			req.session.error = 'L\'importo deve essere maggiore di 0';
+			return res.redirect('/gestione-credito');
 		}
-
-		let storicoRicariche = admin.firestore().collection('ricariche').where('userId','==', req.user.uid)
-		storicoRicariche = await storicoRicariche.orderBy('data', 'desc').get()
+		
+		const userRef = admin.firestore().collection('users').doc(req.user.uid);
+		
+		await userRef.update({
+			saldo: admin.firestore.FieldValue.increment(totaleRicarica)
+		});
+		
+		await admin.firestore().collection('ricariche').add({
+			userId: req.user.uid,
+			importo: totaleRicarica,
+			data: admin.firestore.FieldValue.serverTimestamp()
+		});
+		
+		req.user.saldo += totaleRicarica;
+		
+		let storicoRicariche = await admin.firestore().collection('ricariche')
+		.where('userId', '==', req.user.uid)
+		.orderBy('data', 'desc').get();
 		
 		const ricariche = storicoRicariche.docs.map(doc => ({
-			data: doc.data().data.toDate().toLocaleDateString('it-IT'),
+			data: doc.data().data.toDate().toLocaleString('it-IT'),
 			importo: doc.data().importo
 		}));
-
+		
 		res.render('gestione-credito', {
-            title: 'Gestione Credito',
-            currentPage: null,
-            ricariche: ricariche,
+			title: 'Gestione Credito',
+			currentPage: null,
+			ricariche: ricariche,
 			success: 'Ricarica effettuata con successo'
-        });
-
-
+		});
+		
 	} catch (error) {
-        console.error('Errore nel recupero del saldo utente:', error);
-        res.status(500).send('Errore interno del server');
-    }
+		console.error('Errore durante la ricarica:', error);
+		req.session.error = 'Errore durante la ricarica. Riprova più tardi.';
+		res.redirect('/gestione-credito');
+	}
 });
 
 
@@ -1008,7 +1015,6 @@ app.get('/riepilogo-corsa', async (req, res) => {
 		const endTime = rideData.endTime.toDate();
 		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
 		
-	
 		// Recupera info parcheggi partenza
 		const parcheggioPartenzaSnap = await admin.firestore()
 		.collection('parcheggi')
@@ -1309,7 +1315,7 @@ app.post('/termina-corsa', async (req, res) => {
 		const userRef = admin.firestore().collection('users').doc(uid);
 		const userDoc = await userRef.get();
 		const saldoUtente = userDoc.data().saldo;
-		const saldoPostCorsa = (saldoUtente - costo).toFixed(2);
+		const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
 		
 		if (saldoPostCorsa < 0) {
 			await userRef.update({
