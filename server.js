@@ -256,16 +256,19 @@ app.get('/', async (req, res) => {
 			
 			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
 			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
-			const utenteSospeso = await admin.firestore().collection('tariffe')
-			.where('email', '==', req.user.email)
-			.get();
+
+			const danniSnap = await admin.firestore().collection('danni').get();
+			const danni = danniSnap.docs.map(doc => doc.data());
+			const mezziInManutenzione = new Set(danni.map(d => d.mezzoId));
+			const numeroMezziInManutenzione = mezziInManutenzione.size;
 
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
 				numeroUtentiSospesi: numeroUtentiSospesi,
 				parcheggi,
-				tariffe
+				tariffe,
+				numeroMezziInManutenzione
 			});
 		}catch (error) {
 			console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -725,11 +728,43 @@ app.post('/sblocca-utente', async (req, res) => {
 });
 
 
-app.get('/compiti-tecnici', (req, res) => {
-	res.render('compiti-tecnici', {
-		title: 'Compiti Tecnici',
-		currentPage: null
-	});
+app.get('/compiti-tecnici', async (req, res) => {
+	try {
+        // Recupera tutti i mezzi
+        const mezziSnap = await admin.firestore().collection('mezzi').get();
+        const mezzi = mezziSnap.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
+
+        // Recupera tutti i danni
+        const danniSnap = await admin.firestore().collection('danni').get();
+        const danni = danniSnap.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
+
+        // Associa danni ai mezzi
+        const mezziConDanni = mezzi.map(mezzo => ({
+            ...mezzo,
+            danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
+        }))
+		.filter(mezzo => mezzo.danni.length > 0);
+
+        res.render('compiti-tecnici', {
+            title: 'Compiti Tecnici',
+            currentPage: null,
+            mezziConDanni
+        });
+    } catch (error) {
+        console.error('Errore nel recupero dei danni:', error);
+        req.session.error = 'Errore nel recupero dei danni';
+        res.render('compiti-tecnici', {
+            title: 'Compiti Tecnici',
+            currentPage: null,
+            mezziConDanni: []
+        });
+    }
 });
 
 
@@ -973,12 +1008,7 @@ app.get('/riepilogo-corsa', async (req, res) => {
 		const endTime = rideData.endTime.toDate();
 		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
 		
-		// Formatta i danni (se presenti)
-		let danniFormattati = [];
-		if (rideData.danni) {
-			danniFormattati = rideData.danni.split(', ').filter(d => d.trim() !== '');
-		}
-		
+	
 		// Recupera info parcheggi partenza
 		const parcheggioPartenzaSnap = await admin.firestore()
 		.collection('parcheggi')
@@ -986,24 +1016,14 @@ app.get('/riepilogo-corsa', async (req, res) => {
 		.limit(1)
 		.get();
 		
-		// Recupera info parcheggi arrivo
-		const parcheggioArrivoSnap = await admin.firestore()
-		.collection('parcheggi')
-		.where('id', '==', rideData.parcheggioArrivo)
-		.limit(1)
-		.get();
-		
 		const parcheggioPartenza = parcheggioPartenzaSnap.empty ? 'Sconosciuto' : parcheggioPartenzaSnap.docs[0].data().nome;
-		const parcheggioArrivo = parcheggioArrivoSnap.empty ? 'Sconosciuto' : parcheggioArrivoSnap.docs[0].data().nome;
 		
-		// **Qui recuperi la lista completa parcheggi per il select**
-		const parcheggiSnap = await admin.firestore()
-		.collection('parcheggi')
-		.get();
-		
-		const parcheggi = parcheggiSnap.docs.map(doc => {
-			return { id: doc.id, ...doc.data() };
-		});
+		// Recupera lista parcheggi per il select
+        const parcheggiSnap = await admin.firestore().collection('parcheggi').get();
+        const parcheggi = parcheggiSnap.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
 		
 		res.render('riepilogo-corsa', {
 			title: 'Riepilogo Corsa',
@@ -1015,9 +1035,9 @@ app.get('/riepilogo-corsa', async (req, res) => {
 				startTime: startTime.toLocaleString('it-IT'),
 				endTime: endTime.toLocaleString('it-IT'),
 				parcheggioPartenza,
-				parcheggioArrivo,
+				parcheggioArrivo: [],
 				batteria: rideData.batteria || 50,
-				danni: danniFormattati,
+				danni: [],
 			},
 			user: req.user,
 			parcheggi
@@ -1249,6 +1269,22 @@ app.post('/termina-corsa', async (req, res) => {
 			costo,
 			status: 'completata'
 		});
+
+		const userDocs = await admin.firestore().collection('users').doc(uid).get();
+		const nomeUtente = userDocs.exists ? userDocs.data().nome : uid;
+
+		// Crea una segnalazione nella tabella 'danni' per ogni danno segnalato
+		for (const tipoDanno of danniMultipli) {
+			if (tipoDanno && tipoDanno.trim()) {
+				await admin.firestore().collection('danni').add({
+					mezzoId: rideData.mezzoId,
+					parcheggio: Number(parcheggioArrivo),
+					tipoDanno: tipoDanno.trim(),
+					segnalatoDa: nomeUtente,
+					dataSegnalazione: admin.firestore.FieldValue.serverTimestamp()
+				});
+			}
+		}
 		
 		// Riporta mezzo disponibile
 		const mezzoSnap = await admin.firestore()
@@ -1257,8 +1293,16 @@ app.post('/termina-corsa', async (req, res) => {
 		.limit(1)
 		.get();
 		
+		let nuovoStatoMezzo = 'Disponibile';
+		if (danniMultipli.length > 0) {
+			nuovoStatoMezzo = 'Non Disponibile';
+		}
+
 		if (!mezzoSnap.empty) {
-			await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
+			await mezzoSnap.docs[0].ref.update({ 
+				stato: nuovoStatoMezzo,
+				id_parcheggio: Number(parcheggioArrivo)
+			});
 		}
 		
 		// Aggiorna saldo utente
@@ -1277,13 +1321,45 @@ app.post('/termina-corsa', async (req, res) => {
 		}
 		
 		// Redirect alla pagina riepilogo invece di usare la modal
-		res.redirect('/riepilogo-corsa');
+		res.redirect('/');
 		
 	} catch (err) {
 		console.error('Errore termina corsa:', err);
 		req.session.error = 'Errore nel completamento corsa: ' + err.message;
 		res.redirect('/avvia-corsa');
 	}
+});
+
+app.post('/danno-risolto', async (req, res) => {
+    const { dannoId, mezzoId } = req.body;
+    try {
+        // Cancella la segnalazione danno
+        await admin.firestore().collection('danni').doc(dannoId).delete();
+
+        // Controlla se ci sono altri danni per questo mezzo
+        const danniSnap = await admin.firestore().collection('danni')
+            .where('mezzoId', '==', mezzoId)
+            .get();
+
+        // Se non ci sono altri danni, metti il mezzo disponibile
+        if (danniSnap.empty) {
+            const mezziSnap = await admin.firestore().collection('mezzi')
+                .where('id', '==', Number(mezzoId))
+                .limit(1)
+                .get();
+            if (!mezziSnap.empty) {
+                await mezziSnap.docs[0].ref.update({
+                    stato: 'Disponibile'
+                });
+            }
+        }
+
+        res.redirect('/compiti-tecnici');
+    } catch (error) {
+        console.error('Errore nella risoluzione del danno:', error);
+        req.session.error = 'Errore nella risoluzione del danno';
+        res.redirect('/compiti-tecnici');
+    }
 });
 
 app.listen(port, () => {

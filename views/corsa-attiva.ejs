@@ -10,9 +10,9 @@
             <h2 id="timer">00:00:00</h2>
         </div>
 
-        <form action="/termina-corsa" method="POST">
+        <form id="goToRiepilogoForm">
             <input type="hidden" name="durataClient" id="durataClient">
-            <button type="submit" class="btn btn-danger btn-lg">Termina corsa</button>
+            <button type="button" id="goToRiepilogoBtn" class="btn btn-danger btn-lg">Termina corsa</button>
         </form>
     </div>
 </main>
@@ -36,6 +36,11 @@
 
 	updateTimer();
 	setInterval(updateTimer, 1000);
+
+	document.getElementById('goToRiepilogoBtn').addEventListener('click', function () {
+        const durata = document.getElementById('durataClient').value;
+        window.location.href = `/riepilogo-corsa?durataClient=${encodeURIComponent(durata)}`;
+    });
 </script>
 
 <%- include('partials/footer') %>
