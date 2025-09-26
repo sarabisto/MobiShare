@@ -378,6 +378,12 @@ app.get('/contatti', (req, res) => {
 		currentPage: 'home'
 	});
 });
+app.get('/shop', (req, res) => {
+	res.render('shop', {
+		title: 'MobiShare - shop',
+		currentPage: 'home'
+	});
+});
 
 app.post('/sessionLogin', async (req, res) => {
 	const idToken = req.body.idToken;

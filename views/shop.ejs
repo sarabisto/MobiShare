@@ -1,0 +1,52 @@
+<%- include('partials/header') %>
+<%- include('partials/navbar') %>
+
+<link rel="stylesheet" href="/css/shop.css">
+<link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+
+<div class="container d-flex flex-column justify-content-center align-items-center mt-2 pt-2">
+    <p class="credito-attuale">Credito Attuale</p>
+    <p class="fs-4 fw-bold"><%=user.puntiFedelta%></p>
+</div>
+<div class="container mt-4">
+  <div class="row">
+
+    <!-- Buono 1 -->
+    <div class="col-lg-4 col-md-12 mb-3">
+      <div class="card text-center shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="card-title">Buono Sconto 5€</h5>
+          <p class="card-text fs-4 fw-bold">500 Punti</p>
+          <button class="btn btn-success">Riscatta</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Buono 2 -->
+    <div class="col-lg-4 col-md-6 mb-3">
+      <div class="card text-center shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="card-title">Buono Cena 10€</h5>
+          <p class="card-text fs-4 fw-bold">1000 Punti</p>
+          <button class="btn btn-success">Riscatta</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Buono 3 -->
+    <div class="col-lg-4 col-md-6 mb-3">
+      <div class="card text-center shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="card-title">Buono Deluxe 20€</h5>
+          <p class="card-text fs-4 fw-bold">2000 Punti</p>
+          <button class="btn btn-success">Riscatta</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+
