@@ -378,11 +378,21 @@ app.get('/contatti', (req, res) => {
 		currentPage: 'home'
 	});
 });
-app.get('/shop', (req, res) => {
-	res.render('shop', {
-		title: 'MobiShare - shop',
-		currentPage: 'home'
-	});
+
+app.get('/shop', async (req, res) => {
+  try {
+    const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
+    const shopItems = shopSnap.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
+
+  } catch (error) {
+    console.error('Errore nel recupero degli item dello shop:', error);
+    res.status(500).send('Errore nel recupero degli item dello shop');
+  }
 });
 
 app.post('/sessionLogin', async (req, res) => {
