@@ -221,6 +221,13 @@ async function getCoordinates(via) {
 	}
 }
 
+async function getCollectionData(collectionName) {
+	const snapshot = await admin.firestore().collection(collectionName).get();
+	return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+}
+
+module.exports = { getCollectionData };
+
 app.use((req, res, next) => {
     res.locals.user = req.user;
     next();
@@ -232,12 +239,7 @@ app.get('/', async (req, res) => {
 	} else {
 
 		try{
-
-			const mezziSnapshot = await admin.firestore().collection('mezzi').get();
-            const mezzi = mezziSnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
+			const mezzi = await getCollectionData('mezzi');
 
 			const parcheggiSnapshot = await admin.firestore().collection('parcheggi').get();
             const parcheggi = parcheggiSnapshot.docs.map(doc => {
@@ -677,9 +679,8 @@ app.get('/products', (req, res) => {
 
 app.get('/rate', async (req, res) => {
 	try {
-		const snapshot = await admin.firestore().collection('tariffe').get();
-		const tariffe = snapshot.docs.map(doc => doc.data());
-
+		const tariffe = await getCollectionData('tariffe');
+		
 		if (tariffe.length === 0) {
 			req.session.error = 'Nessuna tariffa trovata';
 			return res.redirect('/rate');
@@ -742,21 +743,9 @@ app.post('/sblocca-utente', async (req, res) => {
 
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
-        // Recupera tutti i mezzi
-        const mezziSnap = await admin.firestore().collection('mezzi').get();
-        const mezzi = mezziSnap.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
+		const mezzi = await getCollectionData('mezzi');
+		const danni = await getCollectionData('danni');
 
-        // Recupera tutti i danni
-        const danniSnap = await admin.firestore().collection('danni').get();
-        const danni = danniSnap.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-
-        // Associa danni ai mezzi
         const mezziConDanni = mezzi.map(mezzo => ({
             ...mezzo,
             danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
@@ -783,11 +772,7 @@ app.get('/compiti-tecnici', async (req, res) => {
 app.get('/stato-parcheggio', async (req, res) => {
 	try {
 		// Recupera mezzi
-		const mezziSnapshot = await admin.firestore().collection('mezzi').get();
-		const mezzi = mezziSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
+		const mezzi = await getCollectionData('mezzi');
 
 		// Recupera parcheggi
 		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
@@ -1044,7 +1029,6 @@ app.get('/avvia-corsa', async (req, res) => {
 			currentPage: null,
 			parcheggi,
 			mezzi,
-			/*lastRideSummary,*/
 			error: req.session.error,
 			success: req.session.success
 		});
@@ -1229,6 +1213,14 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			...doc.data()
 		}));
 		
+		const isMezzoElettrico = rideData.mezzoTipo.toLowerCase().includes('elettric');
+		let puntiGuadagnati = 0;
+
+		if (!isMezzoElettrico) {
+			puntiGuadagnati = 1 + (costo * 0.1);
+		}
+		let possibileGuadagno =  1 + (costo * 0.1);
+		
 		const rideForTemplate = {
 			id: rideDoc.id,
 			...rideData,
@@ -1237,7 +1229,9 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			startTime: startTime.toLocaleString('it-IT'),
 			endTime: endTime.toLocaleString('it-IT'),
 			parcheggioPartenza,
-			danni: []
+			danni: [],
+			puntiGuadagnati: Number(puntiGuadagnati.toFixed(2)),
+			isMezzoElettrico: isMezzoElettrico
 		};
 		
 		res.render('riepilogo-corsa', {
@@ -1245,6 +1239,7 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			currentPage: null,
 			ride: rideForTemplate,
 			parcheggi,
+			possibileGuadagno: Number(possibileGuadagno.toFixed(2)),
 			user: req.user
 		});
 		
@@ -1344,19 +1339,27 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		const userData = userDoc.data();
 		const saldoUtente = userData.saldo || 0;
 		const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
+		const isMezzoElettrico = (rideData.mezzoTipo?.toLowerCase().includes('elettrica'));
 		
-		const puntiPerEuro = costo / 10;
-		const guadagnoPunti = 1 + puntiPerEuro;
-		const puntiTotali = Number(guadagnoPunti.toFixed(2));
+		let puntiTotali = 0;
+		
+		if (!isMezzoElettrico) {
+			const puntiPerEuro = costo / 10;
+			const guadagnoPunti = 1 + puntiPerEuro;
+			puntiTotali = Number(guadagnoPunti.toFixed(2));
+		}
 		
 		const puntiUtente = userData.puntiFedelta || 0;
 		const puntiPostCorsa = Number((puntiUtente + puntiTotali).toFixed(2));
-
+		
 		const updateData = {
-			puntiFedelta: puntiPostCorsa,
 			saldo: saldoPostCorsa,
 			ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
 		};
+		
+		if (!isMezzoElettrico) {
+			updateData.puntiFedelta = puntiPostCorsa;
+		}
 		
 		if (saldoPostCorsa < 0) {
 			updateData.stato_profilo = 'sospeso';
