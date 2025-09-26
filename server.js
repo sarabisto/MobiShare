@@ -252,7 +252,7 @@ app.get('/', async (req, res) => {
 				}
             });
 
-			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
+			const utentiSospesiSnapshot = await admin.firestore().collection('users').where('stato_profilo', '==', 'sospeso').get();
         	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
 			
 			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
@@ -379,10 +379,50 @@ app.get('/contatti', (req, res) => {
 		currentPage: 'home'
 	});
 });
-app.get('/shop', (req, res) => {
-	res.render('shop', {
-		title: 'MobiShare - shop',
-		currentPage: 'home'
+
+app.get('/shop', async (req, res) => {
+  try {
+    const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
+    const shopItems = shopSnap.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
+
+  } catch (error) {
+    console.error('Errore nel recupero degli item dello shop:', error);
+    res.status(500).send('Errore nel recupero degli item dello shop');
+  }
+});
+
+app.get('/feedback', async (req, res) => {
+
+	const ridesSnap = await admin.firestore()
+    .collection('rides')
+    .orderBy('endTime', 'desc')
+    .get();
+
+	const feedbacks = ridesSnap.docs
+    .filter(doc => doc.data().feedback) // solo corse con feedback
+    .map(doc => {
+
+		const danni = doc.data().danni || '';
+		const danniArray = danni
+            ? danni.split(',').map(d => d.trim()).filter(d => d.length > 0)
+            : [];
+		return{
+        utente: doc.data().userId,
+        data: doc.data().endTime.toDate().toLocaleString(),
+        testo: doc.data().feedback,
+        danni: danniArray
+		};
+});
+
+	res.render('feedback', {
+		title: 'MobiShare - Feedback',
+		currentPage: 'feedback',
+		feedbacks: feedbacks
 	});
 });
 
@@ -740,7 +780,6 @@ app.post('/sblocca-utente', async (req, res) => {
 	}
 });
 
-
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
 		const mezzi = await getCollectionData('mezzi');
@@ -767,7 +806,6 @@ app.get('/compiti-tecnici', async (req, res) => {
         });
     }
 });
-
 
 app.get('/stato-parcheggio', async (req, res) => {
 	try {
@@ -909,6 +947,10 @@ app.post('/sposta-mezzo', async (req, res) => {
     }
 
     const mezzoRef = mezziSnap.docs[0].ref;
+	if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
+		req.session.error = 'Il mezzo non è disponibile per lo spostamento.';
+	  	return res.redirect('/stato-parcheggio');
+	}
 
     await mezzoRef.update({
       id_parcheggio: Number(parcheggio_destinazione)
@@ -922,6 +964,124 @@ app.post('/sposta-mezzo', async (req, res) => {
     req.session.error = 'Errore durante lo spostamento del mezzo.';
     return res.redirect('/stato-parcheggio');
   }
+});
+
+app.post('/modifica-parcheggio', async (req, res) => {
+	const { parcheggio_id, nome, via } = req.body;
+
+	if (!parcheggio_id || !nome || !via) {
+		req.session.error = 'Dati mancanti per la modifica del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const parcheggiSnap = await admin.firestore()
+			.collection('parcheggi')
+			.where('id', '==', Number(parcheggio_id))
+			.limit(1)
+			.get();
+		if (parcheggiSnap.empty) {
+			req.session.error = 'Parcheggio non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const parcheggioRef = parcheggiSnap.docs[0].ref;
+
+		// Controlla se ci sono mezzi nel parcheggio
+        const mezziSnap = await admin.firestore()
+            .collection('mezzi')
+            .where('id_parcheggio', '==', Number(parcheggio_id))
+            .get();
+
+        if (!mezziSnap.empty) {
+            req.session.error = 'Non puoi modificare il parcheggio: ci sono ancora mezzi presenti.';
+            return res.redirect('/stato-parcheggio');
+        }
+
+		const coordinates = await getCoordinates(via);
+
+		if (!coordinates) {
+			req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await parcheggioRef.update({
+			nome: nome,
+			via: via,
+			latitudine: coordinates.lat,
+			longitudine: coordinates.lon
+		});
+		req.session.success = 'Parcheggio modificato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nella modifica del parcheggio:', error);
+		req.session.error = 'Errore durante la modifica del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}	
+});
+
+app.post('/elimina-parcheggio', async (req, res) => {
+	const { parcheggio_id } = req.body;
+	if (!parcheggio_id) {
+		req.session.error = 'ID parcheggio mancante.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const parcheggiSnap = await admin.firestore()
+			.collection('parcheggi')
+			.where('id', '==', Number(parcheggio_id))
+			.limit(1)
+			.get();
+		if (parcheggiSnap.empty) {
+			req.session.error = 'Parcheggio non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const parcheggioRef = parcheggiSnap.docs[0].ref;
+		// Controlla se ci sono mezzi nel parcheggio
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id_parcheggio', '==', Number(parcheggio_id))
+			.get();
+		if (!mezziSnap.empty) {
+			req.session.error = 'Non puoi eliminare il parcheggio: ci sono ancora mezzi presenti.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await parcheggioRef.delete();
+		req.session.success = 'Parcheggio eliminato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nell\'eliminazione del parcheggio:', error);
+		req.session.error = 'Errore durante l\'eliminazione del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/elimina-mezzo', async (req, res) => {
+	const { mezzo_id } = req.body;
+	if (!mezzo_id) {
+		req.session.error = 'ID mezzo mancante.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzo_id))
+			.limit(1)
+			.get();
+		if (mezziSnap.empty) {
+			req.session.error = 'Mezzo non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const mezzoRef = mezziSnap.docs[0].ref;
+		if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
+			req.session.error = 'Il mezzo non è disponibile per l\'eliminazione.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await mezzoRef.delete();
+		req.session.success = 'Mezzo eliminato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nell\'eliminazione del mezzo:', error);
+		req.session.error = 'Errore durante l\'eliminazione del mezzo.';
+		return res.redirect('/stato-parcheggio');
+	}
 });
 
 app.post('/gestione-credito-sospeso',async (req, res) =>{
@@ -1421,6 +1581,8 @@ app.post('/danno-risolto', async (req, res) => {
         res.redirect('/compiti-tecnici');
     }
 });
+
+
 
 app.listen(port, () => {
 	console.log(`MobiShare running at http://localhost:${port}`);

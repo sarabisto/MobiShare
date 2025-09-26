@@ -9,6 +9,7 @@
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
+            <% if (user.ruolo==='utente' ) { %>
             <ul class="navbar-nav me-auto">
                 <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'prodotti' ? 'active' : '' %>" href="products">Prodotti</a>
@@ -22,7 +23,25 @@
                 <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'shop' ? 'active' : '' %>" href="/shop">Shop</a>
                 </li>
+                <% if(user && user.ruolo === 'gestore') { %>
+                    <li class="nav-item item">
+                        <a class="nav-link nav-l <%= currentPage === 'feedback' ? 'active' : '' %>" href="/feedback">Feedback</a>
+                    </li>
+                <% } %>
             </ul>
+            <%} else { %>
+                <ul class="navbar-nav me-auto">
+                <li class="nav-item item">
+                    <a class="nav-link nav-l <%= currentPage === 'prodotti' ? 'active' : '' %>" href="products">Prodotti</a>
+                </li>
+                <li class="nav-item item">
+                    <a class="nav-link nav-l <%= currentPage === 'rate' ? 'active' : '' %>" href="/rate">Tariffe</a>
+                </li>
+                <li class="nav-item item">
+                    <a class="nav-link nav-l <%= currentPage === 'contatti' ? 'active' : '' %>" href="/contatti">Contatti</a>
+                </li>
+            </ul>
+            <% } %>
             <ul class="navbar-nav">
                 <% if (user) { %>
                     <li class="nav-item dropdown">
