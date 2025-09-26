@@ -899,7 +899,7 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 });
 
 app.post('/sposta-mezzo', async (req, res) => {
-  const { parcheggio_partenza, mezzo_id, parcheggio_destinazione } = req.body;
+  const { mezzo_id, parcheggio_destinazione } = req.body;
 
   if (!mezzo_id || !parcheggio_destinazione) {
     req.session.error = 'Dati mancanti per lo spostamento.';
@@ -919,6 +919,10 @@ app.post('/sposta-mezzo', async (req, res) => {
     }
 
     const mezzoRef = mezziSnap.docs[0].ref;
+	if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
+		req.session.error = 'Il mezzo non è disponibile per lo spostamento.';
+	  	return res.redirect('/stato-parcheggio');
+	}
 
     await mezzoRef.update({
       id_parcheggio: Number(parcheggio_destinazione)
@@ -932,6 +936,124 @@ app.post('/sposta-mezzo', async (req, res) => {
     req.session.error = 'Errore durante lo spostamento del mezzo.';
     return res.redirect('/stato-parcheggio');
   }
+});
+
+app.post('/modifica-parcheggio', async (req, res) => {
+	const { parcheggio_id, nome, via } = req.body;
+
+	if (!parcheggio_id || !nome || !via) {
+		req.session.error = 'Dati mancanti per la modifica del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const parcheggiSnap = await admin.firestore()
+			.collection('parcheggi')
+			.where('id', '==', Number(parcheggio_id))
+			.limit(1)
+			.get();
+		if (parcheggiSnap.empty) {
+			req.session.error = 'Parcheggio non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const parcheggioRef = parcheggiSnap.docs[0].ref;
+
+		// Controlla se ci sono mezzi nel parcheggio
+        const mezziSnap = await admin.firestore()
+            .collection('mezzi')
+            .where('id_parcheggio', '==', Number(parcheggio_id))
+            .get();
+
+        if (!mezziSnap.empty) {
+            req.session.error = 'Non puoi modificare il parcheggio: ci sono ancora mezzi presenti.';
+            return res.redirect('/stato-parcheggio');
+        }
+
+		const coordinates = await getCoordinates(via);
+
+		if (!coordinates) {
+			req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await parcheggioRef.update({
+			nome: nome,
+			via: via,
+			latitudine: coordinates.lat,
+			longitudine: coordinates.lon
+		});
+		req.session.success = 'Parcheggio modificato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nella modifica del parcheggio:', error);
+		req.session.error = 'Errore durante la modifica del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}	
+});
+
+app.post('/elimina-parcheggio', async (req, res) => {
+	const { parcheggio_id } = req.body;
+	if (!parcheggio_id) {
+		req.session.error = 'ID parcheggio mancante.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const parcheggiSnap = await admin.firestore()
+			.collection('parcheggi')
+			.where('id', '==', Number(parcheggio_id))
+			.limit(1)
+			.get();
+		if (parcheggiSnap.empty) {
+			req.session.error = 'Parcheggio non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const parcheggioRef = parcheggiSnap.docs[0].ref;
+		// Controlla se ci sono mezzi nel parcheggio
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id_parcheggio', '==', Number(parcheggio_id))
+			.get();
+		if (!mezziSnap.empty) {
+			req.session.error = 'Non puoi eliminare il parcheggio: ci sono ancora mezzi presenti.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await parcheggioRef.delete();
+		req.session.success = 'Parcheggio eliminato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nell\'eliminazione del parcheggio:', error);
+		req.session.error = 'Errore durante l\'eliminazione del parcheggio.';
+		return res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/elimina-mezzo', async (req, res) => {
+	const { mezzo_id } = req.body;
+	if (!mezzo_id) {
+		req.session.error = 'ID mezzo mancante.';
+		return res.redirect('/stato-parcheggio');
+	}
+	try {
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzo_id))
+			.limit(1)
+			.get();
+		if (mezziSnap.empty) {
+			req.session.error = 'Mezzo non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		const mezzoRef = mezziSnap.docs[0].ref;
+		if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
+			req.session.error = 'Il mezzo non è disponibile per l\'eliminazione.';
+			return res.redirect('/stato-parcheggio');
+		}
+		await mezzoRef.delete();
+		req.session.success = 'Mezzo eliminato con successo.';
+		return res.redirect('/stato-parcheggio');
+	} catch (error) {
+		console.error('Errore nell\'eliminazione del mezzo:', error);
+		req.session.error = 'Errore durante l\'eliminazione del mezzo.';
+		return res.redirect('/stato-parcheggio');
+	}
 });
 
 app.post('/gestione-credito-sospeso',async (req, res) =>{
@@ -1301,7 +1423,7 @@ app.post('/termina-corsa', async (req, res) => {
 		
 		let nuovoStatoMezzo = 'Disponibile';
 		if (danniMultipli.length > 0) {
-			nuovoStatoMezzo = 'Non Disponibile';
+			nuovoStatoMezzo = 'Non disponibile';
 		}
 
 		if (!mezzoSnap.empty) {
