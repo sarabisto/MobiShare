@@ -4,7 +4,6 @@ const admin = require('firebase-admin');
 const cookieParser = require('cookie-parser');
 const dotenv = require('dotenv');
 const session = require('express-session');
-const fs = require('fs');
 const mqtt = require('mqtt');
 const axios = require('axios')
 
@@ -243,7 +242,7 @@ app.get('/', async (req, res) => {
 			const parcheggiSnapshot = await admin.firestore().collection('parcheggi').get();
             const parcheggi = parcheggiSnapshot.docs.map(doc => {
 				const data = doc.data();
-                const mezziDisponibili = mezzi.filter(m => m.id_parcheggio == data.id && m.stato === 'Disponibile').length;
+                const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === data.id && m.stato === 'Disponibile').length;
                 return{
 					id: doc.id,
 					...data,
@@ -393,7 +392,7 @@ app.post('/sessionLogin', async (req, res) => {
 		return res.status(400).json({ status: 'error', message: 'No ID token provided' });
 	}
 	// Creo un cookie di sessione che dura 1 giorno
-	const expiresIn = 60 * 60 * 24 * 1 * 1000;
+	const expiresIn = 60 * 60 * 24  * 1000;
 
 	try {
 		console.log('Creating session cookie from ID token...');
@@ -441,7 +440,7 @@ app.post('/login', async (req, res) => {
 		}
 
 		// Create session with ID token
-		const expiresIn = 60 * 60 * 24 * 1 * 1000; // 5 days
+		const expiresIn = 60 * 60 * 24  * 1000; // 5 days
 		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
 
 		if (!cookieSuccess) {
@@ -797,7 +796,7 @@ app.get('/stato-parcheggio', async (req, res) => {
 			return {
 				id: doc.id,
 				...data,
-				mezzi: mezzi.filter(m => m.id_parcheggio == data.id)
+				mezzi: mezzi.filter(m => m.id_parcheggio === data.id)
 			};
 		});
 
@@ -905,7 +904,7 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 });
 
 app.post('/sposta-mezzo', async (req, res) => {
-  const { parcheggio_partenza, mezzo_id, parcheggio_destinazione } = req.body;
+  const { mezzo_id, parcheggio_destinazione } = req.body;
 
   if (!mezzo_id || !parcheggio_destinazione) {
     req.session.error = 'Dati mancanti per lo spostamento.';
@@ -1205,12 +1204,14 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			.get();
 		
 		let costo = 0;
+		
 		if (!tariffeSnap.empty) {
 			const tariffa = tariffeSnap.docs[0].data();
 			costo = parseFloat((tariffa.costoFisso + durataMinuti * tariffa.costoMinuto).toFixed(2));
 			
 			await rideDoc.ref.update({
-				costo: costo
+				costo: costo,
+				durataMinuti: durataMinuti
 			});
 		}
 		
@@ -1287,30 +1288,6 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const startTime = rideData.startTime.toDate();
-		const endTime = rideData.endTime.toDate();
-		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
-		
-		let mezzoNormalizzato = rideData.mezzoTipo;
-		if (mezzoNormalizzato.toLowerCase() === 'bici') {
-			mezzoNormalizzato = 'Bicicletta';
-		} else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') {
-			mezzoNormalizzato = 'Bicicletta elettrica';
-		} else if (mezzoNormalizzato.toLowerCase() === 'monopattino') {
-			mezzoNormalizzato = 'Monopattino';
-		}
-		
-		const tariffeSnap = await admin.firestore()
-			.collection('tariffe')
-			.where('mezzo', '==', mezzoNormalizzato)
-			.limit(1)
-			.get();
-		
-		if (tariffeSnap.empty) {
-			req.session.error = 'Tariffa non trovata per questo tipo di mezzo.';
-			return res.redirect('/avvia-corsa');
-		}
-		
 		const costo = rideData.costo || 0;
 		
 		let danniMultipli = danni || [];
@@ -1342,8 +1319,6 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 					});
 				}
 			}
-		} else {
-			console.log('Nessun danno segnalato');
 		}
 		
 		const mezzoSnap = await admin.firestore()
@@ -1354,7 +1329,7 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		
 		let nuovoStatoMezzo = 'Disponibile';
 		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
-			nuovoStatoMezzo = 'Non Disponibile';
+			nuovoStatoMezzo = 'Non disponibile';
 		}
 		
 		if (!mezzoSnap.empty) {
@@ -1363,22 +1338,20 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 				id_parcheggio: Number(parcheggioArrivo),
 				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
 			});
-		} else {
-			console.log('ERRORE: Mezzo non trovato per aggiornamento');
 		}
-	
+		
 		const userRef = admin.firestore().collection('users').doc(uid);
 		const userData = userDoc.data();
 		const saldoUtente = userData.saldo || 0;
 		const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
 		
-		const puntiPerEuro = costo / 10; // 1 punto ogni 10 euro
+		const puntiPerEuro = costo / 10;
 		const guadagnoPunti = 1 + puntiPerEuro;
-		const puntiTotali = Number((guadagnoPunti).toFixed(2)); // Massimo 2 decimali
+		const puntiTotali = Number(guadagnoPunti.toFixed(2));
 		
 		const puntiUtente = userData.puntiFedelta || 0;
 		const puntiPostCorsa = Number((puntiUtente + puntiTotali).toFixed(2));
-		
+
 		const updateData = {
 			puntiFedelta: puntiPostCorsa,
 			saldo: saldoPostCorsa,
@@ -1406,19 +1379,10 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			}
 		}
 		
-		req.session.corsaCompletata = {
-			rideId: rideId,
-			durata: durataMinuti,
-			costo: costo,
-			mezzo: rideData.mezzoTipo,
-			puntiGuadagnati: guadagnoPunti,
-			nuovoSaldo: saldoPostCorsa
-		};
-		
 		res.redirect('/');
 		
 	} catch (err) {
-		console.error(err.stack);
+		req.session.error = 'Errore nella conferma della corsa';
 		res.redirect('/avvia-corsa');
 	}
 });
