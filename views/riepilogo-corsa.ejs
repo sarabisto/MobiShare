@@ -25,7 +25,7 @@
                 </div>
 
                 <div class="card-body">
-                    <form action="/termina-corsa" method="POST">
+                    <form action="/conferma-termine-corsa" method="POST">
                         <input type="hidden" name="rideId" value="<%= ride.id %>">
 
                         <div class="mb-3">
@@ -64,15 +64,18 @@
                         <div class="mb-3">
                             <label class="form-label">Danni tecnici riscontrati</label>
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1" <%= ride.danni.includes('Ruota danneggiata') ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1"
+                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Ruota danneggiata') ? 'checked' : '' %>>
                                 <label class="form-check-label" for="danno1">Ruota danneggiata</label>
                             </div>
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2" <%= ride.danni.includes('Freni non funzionanti') ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2"
+                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Freni non funzionanti') ? 'checked' : '' %>>
                                 <label class="form-check-label" for="danno2">Freni non funzionanti</label>
                             </div>
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3" <%= ride.danni.includes('Batteria scarica') ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3"
+                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Batteria scarica') ? 'checked' : '' %>>
                                 <label class="form-check-label" for="danno3">Batteria scarica</label>
                             </div>
                             <div class="form-check mt-2">
@@ -110,11 +113,11 @@
                             <div class="d-flex justify-content-between align-items-center">
                                 <div>
                                     <h3 class="h6 mb-1">Costo Corsa</h3>
-                                    <p class="mb-0 text-muted">Tariffa applicata</p>
+                                    <p class="mb-0 text-muted">Costo calcolato</p>
                                 </div>
                                 <div class="text-end">
-                                    <h3 class="h4 text-primary mb-0">€ <%= ride.costo %></h3>
-                                    <p class="mb-0 small">Credito residuo: € <%= user.saldo %></p>
+                                    <h3 class="h4 text-primary mb-0">€ <%= ride.costo.toFixed(2) %></h3>
+                                    <p class="mb-0 small">Credito residuo: € <%= (user.saldo - ride.costo).toFixed(2) %></p>
                                 </div>
                             </div>
                         </div>
