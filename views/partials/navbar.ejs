@@ -23,6 +23,11 @@
                 <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'shop' ? 'active' : '' %>" href="/shop">Shop</a>
                 </li>
+                <% if(user && user.ruolo === 'gestore') { %>
+                    <li class="nav-item item">
+                        <a class="nav-link nav-l <%= currentPage === 'feedback' ? 'active' : '' %>" href="/feedback">Feedback</a>
+                    </li>
+                <% } %>
             </ul>
             <%} else { %>
                 <ul class="navbar-nav me-auto">

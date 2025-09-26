@@ -50,3 +50,23 @@ main {
 .d-flex.gap-3 {
     gap: 1rem;
 }
+
+.parking-button{
+    display: flex;
+    justify-content: space-evenly;
+}
+
+.modifybutton{
+    display: flex;
+   justify-content: space-around;
+}
+
+.deletebutton{
+   justify-self: center;
+   border-radius: 10px !important;
+}
+
+.dbutton{
+    justify-self: center;
+    border-radius: 10px !important;
+}
