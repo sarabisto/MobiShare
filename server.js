@@ -250,7 +250,7 @@ app.get('/', async (req, res) => {
 				}
             });
 
-			const utentiSospesiSnapshot = await admin.firestore().collection('utentiSospesi').get();
+			const utentiSospesiSnapshot = await admin.firestore().collection('users').where('stato_profilo', '==', 'sospeso').get();
         	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
 			
 			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
@@ -377,10 +377,41 @@ app.get('/contatti', (req, res) => {
 		currentPage: 'home'
 	});
 });
+
 app.get('/shop', (req, res) => {
 	res.render('shop', {
 		title: 'MobiShare - shop',
 		currentPage: 'home'
+	});
+});
+
+app.get('/feedback', async (req, res) => {
+
+	const ridesSnap = await admin.firestore()
+    .collection('rides')
+    .orderBy('endTime', 'desc')
+    .get();
+
+	const feedbacks = ridesSnap.docs
+    .filter(doc => doc.data().feedback) // solo corse con feedback
+    .map(doc => {
+
+		const danni = doc.data().danni || '';
+		const danniArray = danni
+            ? danni.split(',').map(d => d.trim()).filter(d => d.length > 0)
+            : [];
+		return{
+        utente: doc.data().userId,
+        data: doc.data().endTime.toDate().toLocaleString(),
+        testo: doc.data().feedback,
+        danni: danniArray
+		};
+});
+
+	res.render('feedback', {
+		title: 'MobiShare - Feedback',
+		currentPage: 'feedback',
+		feedbacks: feedbacks
 	});
 });
 
@@ -739,7 +770,6 @@ app.post('/sblocca-utente', async (req, res) => {
 	}
 });
 
-
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
         // Recupera tutti i mezzi
@@ -778,7 +808,6 @@ app.get('/compiti-tecnici', async (req, res) => {
         });
     }
 });
-
 
 app.get('/stato-parcheggio', async (req, res) => {
 	try {
@@ -1540,6 +1569,8 @@ app.post('/danno-risolto', async (req, res) => {
         res.redirect('/compiti-tecnici');
     }
 });
+
+
 
 app.listen(port, () => {
 	console.log(`MobiShare running at http://localhost:${port}`);
