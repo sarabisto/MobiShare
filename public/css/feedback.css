@@ -13,6 +13,10 @@ main {
     flex: 1;
 }
 
+.name{
+    height: 25px;
+}
+
 .testo{
     font-family: "Itim", sans-serif;
 }

@@ -396,35 +396,6 @@ app.get('/shop', async (req, res) => {
   }
 });
 
-app.get('/feedback', async (req, res) => {
-
-	const ridesSnap = await admin.firestore()
-    .collection('rides')
-    .orderBy('endTime', 'desc')
-    .get();
-
-	const feedbacks = ridesSnap.docs
-    .filter(doc => doc.data().feedback) // solo corse con feedback
-    .map(doc => {
-
-		const danni = doc.data().danni || '';
-		const danniArray = danni
-            ? danni.split(',').map(d => d.trim()).filter(d => d.length > 0)
-            : [];
-		return{
-        utente: doc.data().userId,
-        data: doc.data().endTime.toDate().toLocaleString(),
-        testo: doc.data().feedback,
-        danni: danniArray
-		};
-});
-
-	res.render('feedback', {
-		title: 'MobiShare - Feedback',
-		currentPage: 'feedback',
-		feedbacks: feedbacks
-	});
-});
 
 app.post('/sessionLogin', async (req, res) => {
 	const idToken = req.body.idToken;
@@ -1583,23 +1554,24 @@ app.post('/danno-risolto', async (req, res) => {
 });
 
 app.get('/feedback', async(req, res) => {
-
-	try {
-        // Recupera tutti i feedback dalla tabella rides, ordinati per endTime decrescente
+    try {
+        // Recupera tutte le corse ordinate per endTime decrescente
         const ridesSnap = await admin.firestore()
             .collection('rides')
             .where('feedback', '!=', null)
             .orderBy('endTime', 'desc')
             .get();
 
-		const userIds = Array.from(new Set(
+        // Ottieni tutti gli userId unici dai feedback
+        const userIds = Array.from(new Set(
             ridesSnap.docs
                 .map(doc => doc.data())
                 .filter(data => data.feedback && data.feedback.trim().length > 0)
                 .map(data => data.userId)
         ));
 
-		const userDocs = await Promise.all(
+        // Recupera i nomi degli utenti
+        const userDocs = await Promise.all(
             userIds.map(uid =>
                 admin.firestore().collection('users').doc(uid).get()
             )
@@ -1609,11 +1581,12 @@ app.get('/feedback', async(req, res) => {
             userIdToNome[userIds[i]] = doc.exists ? doc.data().nome : userIds[i];
         });
 
+        // Costruisci i feedback con il nome utente
         const feedbacks = ridesSnap.docs
             .map(doc => doc.data())
             .filter(data => data.feedback && data.feedback.trim().length > 0)
             .map(data => ({
-                userId: userIdToNome[data.userId] || data.userId,
+                nome: userIdToNome[data.userId] || data.userId,
                 testo: data.feedback || '',
                 danni: Array.isArray(data.danni)
                     ? data.danni
@@ -1622,17 +1595,17 @@ app.get('/feedback', async(req, res) => {
                         : []),
                 endTime: data.endTime && data.endTime.toDate ? data.endTime.toDate().toLocaleString('it-IT') : ''
             }));
-	
-	res.render('feedback', {
-		title: 'Feedback',
-		currentPage: 'feedback',
-		feedbacks
-	});
-	} catch (error) {
-		console.error('Errore nel recupero dei feedback:', error);
-		req.session.error = 'Errore nel recupero dei feedback';
-		return res.redirect('/feedback');
-	}
+		
+        res.render('feedback', {
+            title: 'Feedback',
+            currentPage: 'feedback',
+            feedbacks
+        });
+    } catch (error) {
+        console.error('Errore nel recupero dei feedback:', error);
+        req.session.error = 'Errore nel recupero dei feedback';
+        return res.redirect('/feedback');
+    }
 });
 
 app.listen(port, () => {
