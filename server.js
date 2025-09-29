@@ -1085,14 +1085,24 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 			const last = snapshot.docs[0].data();
 			nuovoId = last.id + 1;
 		}
+		console.log('tipo:', tipo);
+		const elettrico = tipo.includes('Elettric');
+		const isElettrico = elettrico;
+
+		// Costruisci il nuovo mezzo
+        const nuovoMezzo = {
+            id: nuovoId,
+            tipo,
+            id_parcheggio: Number(id_parcheggio),
+            stato: 'Disponibile',
+			isElettrico
+        };
+        if (elettrico) {
+            nuovoMezzo.batteria = 100;
+        }
 
 		// Inserimento nuovo mezzo
-		await admin.firestore().collection('mezzi').add({
-			id: nuovoId,
-			tipo,
-			id_parcheggio : Number(id_parcheggio),
-			stato: 'Disponibile',
-		});
+        await admin.firestore().collection('mezzi').add(nuovoMezzo);
 
 		req.session.success = 'Mezzo aggiunto con successo.';
 		res.redirect('/stato-parcheggio');
