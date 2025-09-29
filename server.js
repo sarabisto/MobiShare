@@ -393,6 +393,68 @@ app.get('/shop', async (req, res) => {
     res.status(500).send('Errore nel recupero degli item dello shop');
   }
 });
+app.post('/shop/redeem', async (req, res) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
+  }
+
+  try {
+    const { pacchettoId } = req.body;
+    const userRef = admin.firestore().collection('users').doc(req.user.uid);
+
+    // Recupero pacchetto shop
+    const pacchettoRef = admin.firestore().collection('shop').doc(pacchettoId);
+    const pacchettoSnap = await pacchettoRef.get();
+
+    if (!pacchettoSnap.exists) {
+      return res.status(404).json({ error: 'Pacchetto non trovato' });
+    }
+
+    const pacchetto = pacchettoSnap.data();
+
+    // Recupero utente
+    const userSnap = await userRef.get();
+    if (!userSnap.exists) {
+      return res.status(404).json({ error: 'Utente non trovato' });
+    }
+
+    const userData = userSnap.data();
+
+    // Controllo punti
+    if (userData.puntiFedelta < pacchetto.credito) {
+      return res.status(400).json({ error: 'Punti insufficienti per riscattare questo pacchetto' });
+    }
+
+    // Aggiorno utente:
+    // - sottraggo i punti fedeltà
+    // - aggiungo credito al saldo
+    await userRef.update({
+      puntiFedelta: userData.puntiFedelta - pacchetto.credito,
+      saldo: admin.firestore.FieldValue.increment(pacchetto.costo) // accredito €
+    });
+
+    // Registro il riscatto
+    await admin.firestore().collection('redemptions').add({
+      userId: req.user.uid,
+      pacchettoId,
+      creditoSpeso: pacchetto.credito,
+      valoreCredito: pacchetto.costo,
+      data: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    // Risposta al client con i nuovi valori
+    res.json({
+      success: true,
+      newPoints: userData.puntiFedelta - pacchetto.credito,
+      newSaldo: (userData.saldo || 0) + pacchetto.costo
+    });
+
+  } catch (error) {
+    console.error('Errore nel riscatto:', error);
+    res.status(500).json({ error: 'Errore durante il riscatto' });
+  }
+});
+
 
 app.get('/feedback', async (req, res) => {
 
