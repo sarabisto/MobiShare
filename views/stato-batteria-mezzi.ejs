@@ -78,9 +78,6 @@
         </thead>
         <tbody>
           <% 
-            // Richiede che il server passi:
-            // - mezzi: [{id, tipo, stato, id_parcheggio, batteria?}]
-            // - parcheggi: [{id, nome}] (opzionale; se mancante, mostro l'ID)
             var mapParcheggi = {};
             if (Array.isArray(parcheggi)) {
               parcheggi.forEach(function(p){ mapParcheggi[String(p.id)] = p.nome; });

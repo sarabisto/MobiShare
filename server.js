@@ -865,14 +865,14 @@ app.get('/stato-batteria-mezzi', async (req, res) => {
     const counters = {};
     const mezzi = mezziData.map(m => {
       const tipo = m.tipo || 'Mezzo';
-      counters[tipo] = (counters[tipo] || 0) + 1;
+	  const id = m.id;
 
       const isElettrico = 
         tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
 
       return {
         ...m,
-        displayName: `${tipo} ${counters[tipo]}`,
+        displayName: `#${id}`,
         batteria: isElettrico ? (m.batteria ?? 0) : null
       };
     });
