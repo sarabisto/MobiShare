@@ -3,186 +3,236 @@
 <link rel="stylesheet" href="/css/avvia-corsa.css">
 
 <style>
-    .ride-detail-card {
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    }
-    .badge-danno {
-        background-color: #ffe8e8;
-        color: #d32f2f;
-        padding: 5px 10px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-    }
+  .ride-detail-card {
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  .badge-danno {
+    background-color: #ffe8e8;
+    color: #d32f2f;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+  }
+  .alert-success {
+    background-color: #e6f9ec;
+    color: #155724;
+    border: 1px solid #c3e6cb;
+  }
 </style>
 
 <main class="container mt-4 mb-5">
-    <div class="row justify-content-center">
-        <div class="col-lg-8">
-            <div class="card ride-detail-card mb-4">
-                <div class="card-header" >
-                    <h2 class="h5 mb-0 page-title">Riepilogo Corsa</h2>
-                </div>
-
-                <div class="card-body">
-                    <form action="/conferma-termine-corsa" method="POST">
-                        <input type="hidden" name="rideId" value="<%= ride.id %>">
-
-                        <div class="mb-3">
-                            <label for="parcheggioArrivo" class="form-label">Parcheggio di arrivo</label>
-                            <select id="parcheggioArrivoSelect" name="parcheggioArrivo" class="form-select" required>
-                                <option value="">Seleziona un parcheggio...</option>
-                                <% parcheggi.forEach(p => { %>
-                                    <option value="<%= p.id %>" <%= ride.parcheggioArrivoId == p.id ? 'selected' : '' %>>
-                                        <%= p.nome %> – <%= p.via %>
-                                    </option>
-                                <% }) %>
-                            </select>
-                        </div>
-
-                        <% if (ride.mezzoTipo.toLowerCase().includes('elettric')) { %>
-                            <div class="mb-4">
-                                <h3 class="h6 section-title">Stato Batteria</h3>
-                                <div class="progress" style="height: 25px;">
-                                    <div class="progress-bar
-                                          <%= ride.batteria > 70 ? 'bg-success' :
-                                            ride.batteria > 30 ? 'bg-warning' : 'bg-danger' %>"
-                                         role="progressbar"
-                                         style="width: <%= ride.batteria %>%"
-                                         aria-valuenow="<%= ride.batteria %>"
-                                         aria-valuemin="0"
-                                         aria-valuemax="100">
-                                        <%= ride.batteria %>%
-                                    </div>
-                                </div>
-
-                                <input type="hidden" name="batteria" value="<%= Math.floor(Math.random() * 101) %>">
-                            </div>
-                        <% } %>
-
-
-                        <div class="mb-3">
-                            <label class="form-label">Danni tecnici riscontrati</label>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1"
-                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Ruota danneggiata') ? 'checked' : '' %>>
-                                <label class="form-check-label" for="danno1">Ruota danneggiata</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2"
-                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Freni non funzionanti') ? 'checked' : '' %>>
-                                <label class="form-check-label" for="danno2">Freni non funzionanti</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3"
-                                        <%= Array.isArray(ride.danni) && ride.danni.includes('Batteria scarica') ? 'checked' : '' %>>
-                                <label class="form-check-label" for="danno3">Batteria scarica</label>
-                            </div>
-                            <div class="form-check mt-2">
-                                <input class="form-check-input" type="checkbox" id="dannoAltroToggle" <%= ride.dannoAltro ? 'checked' : '' %>>
-                                <label class="form-check-label" for="dannoAltroToggle">Altro...</label>
-                            </div>
-                            <input type="text" class="form-control mt-2" id="dannoAltroInput" name="dannoAltro" placeholder="Specifica altro danno..." style="<%= ride.dannoAltro ? '' : 'display:none;' %>" value="<%= ride.dannoAltro || '' %>">
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="feedback" class="form-label">Feedback sul servizio</label>
-                            <textarea name="feedback" class="form-control" rows="3"><%= ride.feedback || '' %></textarea>
-                        </div>
-
-                        <hr>
-                        <!-- Sezione Generale -->
-                        <div class="mb-4">
-                            <h3 class="h6 section-title">Informazioni Generali</h3>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>Mezzo:</strong> <%= ride.mezzoTipo %> #<%= ride.mezzoId %></p>
-                                    <p><strong>Partenza:</strong> <%= ride.parcheggioPartenza %></p>
-                                    <p><strong>Ora inizio:</strong> <%= ride.startTime %></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>Durata:</strong> <%= ride.durataMinuti %> minuti</p>
-                                    <p><strong>Arrivo:</strong> <span id="infoParcheggioArrivo"><%= ride.parcheggioArrivo %></span></p>
-                                    <p><strong>Ora fine:</strong> <%= ride.endTime %></p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="mb-4 p-3 rounded <%= ride.isMezzoElettrico ? 'elettrico-section' : 'punti-section' %>" style="background-color: <%= ride.isMezzoElettrico ? '#fff3cd' : '#e8f5e8' %>;">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <h3 class="h6 mb-1">
-                                        <%= ride.isMezzoElettrico ? 'Punti mobilità che avresti potuto guadagnare:' : 'Punti mobilità guadagnati' %>
-                                    </h3>
-                                    <p class="mb-0 text-muted">
-                                        <%= ride.isMezzoElettrico ? 'Utilizzando mezzi assistiti non guadagnerai punti mobilità!' : '' %>
-                                    </p>
-                                </div>
-                                <div class="text-end">
-                                    <%
-                                    const puntiUtente = user.puntiFedelta || 0;
-                                    const puntiGuadagnati = ride.puntiGuadagnati || 0;
-                                    const puntiTotali = (parseFloat(puntiUtente) + parseFloat(puntiGuadagnati)).toFixed(2);
-                                    %>
-
-                                    <% if (ride.isMezzoElettrico) { %>
-                                        <h3 class="h4 text-primary mb-0"><%= possibileGuadagno %> </h3>
-                                        <p class="mb-0 small">Totale: <%= puntiTotali %></p>
-                                    <% } else { %>
-                                        <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati %> punti</h3>
-                                        <p class="mb-0 small">Totale: <%= puntiTotali %></p>
-                                    <% } %>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="mb-4 p-3 bg-light rounded">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <h3 class="h6 mb-1">Costo Corsa</h3>
-                                    <p class="mb-0 text-muted">Costo calcolato</p>
-                                </div>
-                                <div class="text-end">
-                                    <%
-                                    const saldoUtente = user.saldo || 0;
-                                    const costoCorsa = ride.costo || 0;
-                                    const saldoResiduo = (parseFloat(saldoUtente) - parseFloat(costoCorsa)).toFixed(2);
-                                    %>
-                                    <h3 class="h4 text-primary mb-0">€ <%= costoCorsa.toFixed(2) %></h3>
-                                    <p class="mb-0 small">Credito residuo: € <%= saldoResiduo %></p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
-                            <% if (saldoResiduo < 0) { %>
-                                <a href="/gestione-credito" class="btn btn-danger me-md-2">Ricarica Credito</a>
-                            <% } %>
-                            <button type="submit" class="btn btn-success">Termina e salva</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="card ride-detail-card mb-4">
+        <div class="card-header">
+          <h2 class="h5 mb-0 page-title">Riepilogo Corsa</h2>
         </div>
+
+        <div class="card-body">
+          <form id="riepilogoForm" action="/conferma-termine-corsa" method="POST">
+            <input type="hidden" name="rideId" value="<%= ride.id %>">
+
+            <%
+              var _costo = Number(ride.costo || 0);
+              var _saldo = Number((user && user.saldo) || 0);
+              var saldoPost = Number((_saldo - _costo).toFixed(2));
+
+              var mezzoStr = (ride.mezzoTipo || '').toLowerCase();
+              var isElettrico = mezzoStr.indexOf('elettric') !== -1;
+
+              var puntiUtente = Number((user && user.puntiFedelta) || 0);
+              var puntiGuadagnati = isElettrico ? 0 : Number((1 + (_costo / 10)).toFixed(2));
+              var puntiTotali = Number((puntiUtente + puntiGuadagnati).toFixed(2));
+            %>
+
+            <div class="mb-3">
+              <label for="parcheggioArrivo" class="form-label">Parcheggio di arrivo</label>
+              <select id="parcheggioArrivoSelect" name="parcheggioArrivo" class="form-select" required>
+                <option value="">Seleziona un parcheggio...</option>
+                <% parcheggi.forEach(function(p){ %>
+                  <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId == p.id ? 'selected' : '') %>><%= p.nome %> – <%= p.via %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <% if (isElettrico && typeof ride.batteria === 'number') { %>
+              <div class="mb-4">
+                <h3 class="h6 section-title">Stato Batteria</h3>
+                <div class="progress" style="height: 25px;">
+                  <div
+                    class="progress-bar <%= ride.batteria > 70 ? 'bg-success' : (ride.batteria > 30 ? 'bg-warning' : 'bg-danger') %>"
+                    role="progressbar"
+                    style="width: <%= ride.batteria %>%"
+                    aria-valuenow="<%= ride.batteria %>"
+                    aria-valuemin="0"
+                    aria-valuemax="100">
+                    <%= ride.batteria %>%
+                  </div>
+                </div>
+              </div>
+            <% } %>
+
+            <div class="mb-3">
+              <label class="form-label">Danni tecnici riscontrati</label>
+
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1"
+                  <%= (Array.isArray(ride.danni) && ride.danni.includes('Ruota danneggiata')) ? 'checked' : '' %>>
+                <label class="form-check-label" for="danno1">Ruota danneggiata</label>
+              </div>
+
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2"
+                  <%= (Array.isArray(ride.danni) && ride.danni.includes('Freni non funzionanti')) ? 'checked' : '' %>>
+                <label class="form-check-label" for="danno2">Freni non funzionanti</label>
+              </div>
+
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3"
+                  <%= (Array.isArray(ride.danni) && ride.danni.includes('Batteria scarica')) ? 'checked' : '' %>>
+                <label class="form-check-label" for="danno3">Batteria scarica</label>
+              </div>
+
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="dannoAltroToggle" <%= ride.dannoAltro ? 'checked' : '' %>>
+                <label class="form-check-label" for="dannoAltroToggle">Altro...</label>
+              </div>
+              <input
+                type="text"
+                class="form-control mt-2"
+                id="dannoAltroInput"
+                name="dannoAltro"
+                placeholder="Specifica altro danno..."
+                style="<%= ride.dannoAltro ? '' : 'display:none;' %>"
+                value="<%= ride.dannoAltro || '' %>">
+            </div>
+
+            <div class="mb-3">
+              <label for="feedback" class="form-label">Feedback sul servizio</label>
+              <textarea name="feedback" class="form-control" rows="3"><%= ride.feedback || '' %></textarea>
+            </div>
+
+            <hr>
+
+            <div class="mb-4">
+              <h3 class="h6 section-title">Informazioni Generali</h3>
+              <div class="row">
+                <div class="col-md-6">
+                  <p><strong>Mezzo:</strong> <%= ride.mezzoTipo %> #<%= ride.mezzoId %></p>
+                  <p><strong>Partenza:</strong> <%= ride.parcheggioPartenza %></p>
+                  <p><strong>Ora inizio:</strong> <%= ride.startTime %></p>
+                </div>
+                <div class="col-md-6">
+                  <p><strong>Durata:</strong> <%= ride.durataMinuti %> minuti</p>
+                  <p><strong>Arrivo:</strong> <span id="infoParcheggioArrivo"><%= ride.parcheggioArrivo %></span></p>
+                  <p><strong>Ora fine:</strong> <%= ride.endTime %></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-4 p-3 rounded" style="background-color: <%= isElettrico ? '#fff3cd' : '#e8f5e8' %>;">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <h3 class="h6 mb-1"><%= isElettrico ? 'Punti mobilità che avresti potuto guadagnare:' : 'Punti mobilità guadagnati' %></h3>
+                  <p class="mb-0 text-muted"><%= isElettrico ? 'Utilizzando mezzi assistiti non guadagnerai punti mobilità!' : '' %></p>
+                </div>
+                <div class="text-end">
+                  <% if (isElettrico) { %>
+                    <h3 class="h4 text-primary mb-0">0</h3>
+                    <p class="mb-0 small">Totale: <%= puntiTotali.toFixed(2) %></p>
+                  <% } else { %>
+                    <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati.toFixed(2) %> punti</h3>
+                    <p class="mb-0 small">Totale: <%= puntiTotali.toFixed(2) %></p>
+                  <% } %>
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-4 p-3 bg-light rounded">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <h3 class="h6 mb-1">Costo Corsa</h3>
+                  <p class="mb-0 text-muted">Costo calcolato</p>
+                </div>
+                <div class="text-end">
+                  <h3 class="h4 text-primary mb-0">&euro; <%= _costo.toFixed(2) %></h3>
+                  <p class="mb-0 small">Credito residuo: &euro; <%= saldoPost.toFixed(2) %></p>
+                </div>
+              </div>
+
+              <% if (saldoPost < 0) { %>
+                <div class="alert alert-success mt-3 mb-0">
+                  Saldo insufficiente: ti mancano &euro; <%= Math.abs(saldoPost).toFixed(2) %> per chiudere la corsa.
+                </div>
+              <% } %>
+            </div>
+
+            <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+              <% if (saldoPost < 0) { %>
+                <a
+                  href="/gestione-credito?need=<%= Math.abs(saldoPost).toFixed(2) %>&return=/finalizza-ride%3FrideId%3D<%= ride.id %>"
+                  class="btn btn-success me-md-2">
+                  Aggiungi credito
+                </a>
+
+                <!-- apre modal, il submit vero è nel modal -->
+                <button type="button" class="btn btn-success me-md-2" data-bs-toggle="modal" data-bs-target="#pagaDopoModal">
+                  Paga dopo
+                </button>
+
+                <button type="button" class="btn btn-success" disabled title="Ricarica prima di terminare">
+                  Termina e salva
+                </button>
+              <% } else { %>
+                <button type="submit" class="btn btn-success">Termina e salva</button>
+              <% } %>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
+  </div>
 </main>
 
+<!-- Modal Paga Dopo -->
+<div class="modal fade" id="pagaDopoModal" tabindex="-1" aria-labelledby="pagaDopoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="pagaDopoLabel">Conferma pagamento posticipato</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+      </div>
+      <div class="modal-body">
+        Sei sicuro? Il tuo account verrà <strong>sospeso</strong> finché non saldi il debito.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
+        <!-- questo bottone invia il form principale a /paga-dopo -->
+        <button type="submit" class="btn btn-success" form="riepilogoForm" formaction="/paga-dopo" formmethod="POST">Conferma</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-	// Toggle campo testo 'Altro danno'
-	const dannoAltroToggle = document.getElementById('dannoAltroToggle');
-	const dannoAltroInput = document.getElementById('dannoAltroInput');
-	dannoAltroToggle?.addEventListener('change', function () {
-		dannoAltroInput.style.display = this.checked ? 'block' : 'none';
-		if (!this.checked) dannoAltroInput.value = '';
-	});
+  const dannoAltroToggle = document.getElementById('dannoAltroToggle');
+  const dannoAltroInput = document.getElementById('dannoAltroInput');
+  if (dannoAltroToggle && dannoAltroInput) {
+    dannoAltroToggle.addEventListener('change', function () {
+      dannoAltroInput.style.display = this.checked ? 'block' : 'none';
+      if (!this.checked) dannoAltroInput.value = '';
+    });
+  }
 
-	const selectArrivo = document.getElementById('parcheggioArrivoSelect');
-	const infoArrivo = document.getElementById('infoParcheggioArrivo');
-
-	selectArrivo.addEventListener('change', () => {
-		const selectedOption = selectArrivo.options[selectArrivo.selectedIndex];
-		infoArrivo.textContent = selectedOption.text;
-	});
+  const selectArrivo = document.getElementById('parcheggioArrivoSelect');
+  const infoArrivo = document.getElementById('infoParcheggioArrivo');
+  if (selectArrivo && infoArrivo) {
+    selectArrivo.addEventListener('change', () => {
+      const selectedOption = selectArrivo.options[selectArrivo.selectedIndex];
+      infoArrivo.textContent = selectedOption.text;
+    });
+  }
 </script>
 
 <%- include('partials/footer') %>
