@@ -108,7 +108,34 @@
                             </div>
                         </div>
 
-                        <!-- Sezione Costo -->
+                        <div class="mb-4 p-3 rounded <%= ride.isMezzoElettrico ? 'elettrico-section' : 'punti-section' %>" style="background-color: <%= ride.isMezzoElettrico ? '#fff3cd' : '#e8f5e8' %>;">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h3 class="h6 mb-1">
+                                        <%= ride.isMezzoElettrico ? 'Punti mobilità che avresti potuto guadagnare:' : 'Punti mobilità guadagnati' %>
+                                    </h3>
+                                    <p class="mb-0 text-muted">
+                                        <%= ride.isMezzoElettrico ? 'Utilizzando mezzi assistiti non guadagnerai punti mobilità!' : '' %>
+                                    </p>
+                                </div>
+                                <div class="text-end">
+                                    <%
+                                    const puntiUtente = user.puntiFedelta || 0;
+                                    const puntiGuadagnati = ride.puntiGuadagnati || 0;
+                                    const puntiTotali = (parseFloat(puntiUtente) + parseFloat(puntiGuadagnati)).toFixed(2);
+                                    %>
+
+                                    <% if (ride.isMezzoElettrico) { %>
+                                        <h3 class="h4 text-primary mb-0"><%= possibileGuadagno %> </h3>
+                                        <p class="mb-0 small">Totale: <%= puntiTotali %></p>
+                                    <% } else { %>
+                                        <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati %> punti</h3>
+                                        <p class="mb-0 small">Totale: <%= puntiTotali %></p>
+                                    <% } %>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="mb-4 p-3 bg-light rounded">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div>
@@ -116,14 +143,19 @@
                                     <p class="mb-0 text-muted">Costo calcolato</p>
                                 </div>
                                 <div class="text-end">
-                                    <h3 class="h4 text-primary mb-0">€ <%= ride.costo.toFixed(2) %></h3>
-                                    <p class="mb-0 small">Credito residuo: € <%= (user.saldo - ride.costo).toFixed(2) %></p>
+                                    <%
+                                    const saldoUtente = user.saldo || 0;
+                                    const costoCorsa = ride.costo || 0;
+                                    const saldoResiduo = (parseFloat(saldoUtente) - parseFloat(costoCorsa)).toFixed(2);
+                                    %>
+                                    <h3 class="h4 text-primary mb-0">€ <%= costoCorsa.toFixed(2) %></h3>
+                                    <p class="mb-0 small">Credito residuo: € <%= saldoResiduo %></p>
                                 </div>
                             </div>
                         </div>
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
-                            <% if (user.saldo < 0) { %>
+                            <% if (saldoResiduo < 0) { %>
                                 <a href="/gestione-credito" class="btn btn-danger me-md-2">Ricarica Credito</a>
                             <% } %>
                             <button type="submit" class="btn btn-success">Termina e salva</button>
@@ -143,7 +175,6 @@
 		dannoAltroInput.style.display = this.checked ? 'block' : 'none';
 		if (!this.checked) dannoAltroInput.value = '';
 	});
-
 
 	const selectArrivo = document.getElementById('parcheggioArrivoSelect');
 	const infoArrivo = document.getElementById('infoParcheggioArrivo');
