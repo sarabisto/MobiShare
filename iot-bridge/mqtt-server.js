@@ -1,6 +1,9 @@
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
+const fs = require('fs');
+const path = require('path');
 const { verifyMqttAuth } = require('./mqtt-auth');
+const { getVehicleCount } = require('./firestore-utils');
 
 dotenv.config();
 try {
@@ -83,7 +86,6 @@ aedes.authenticate = async (client, username, password, callback) => {
 	}
 };
 
-
 aedes.authorizePublish = (client, packet, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -152,13 +154,61 @@ aedes.on('publish', async (packet, client) => {
 		
 		if (topic === 'mobishare/test') {
 			console.log(`Messaggio di test ricevuto: ${message}`);
-			return;
 		}
 		
 	} catch (error) {
 		console.error('Error processing message:', error);
 	}
 });
+
+function generateHueLightsJSON(vehicleCount) {
+	const filePath = path.join('hue-emulator', 'hue-emulator.json');
+	const lights = {};
+	
+	for (let i = 1; i <= vehicleCount; i++) {
+		lights[i] = {
+			state: {
+				on: true,
+				bri: 254,
+				hue: 4444 + i * 1000,
+				sat: 254,
+				xy: [0.0, 0.0],
+				ct: 0,
+				alert: "none",
+				effect: "none",
+				colormode: "hs",
+				reachable: true
+			},
+			type: "Extended color light",
+			name: `Vehicle ${i}`,
+			modelid: "LCT001",
+			swversion: "65003148",
+			uniqueid: `00:17:88:01:00:d4:12:${8 + i}`,
+			pointsymbol: {
+				"1":"none","2":"none","3":"none","4":"none",
+				"5":"none","6":"none","7":"none","8":"none"
+			}
+		};
+	}
+	
+	const hueConfig = {
+		lights,
+		config: {
+			name: "Philips hue",
+			bridgeid: "000088FFFE00BBEE",
+			ipaddress: "192.168.1.11:8300",
+			linkbutton: false,
+			dhcp: true,
+			whitelist: {}
+		},
+		groups: {},
+		scenes: {},
+		schedules: {}
+	};
+	
+	fs.writeFileSync(filePath, JSON.stringify(hueConfig, null, 2));
+	console.log(`File JSON generato con ${vehicleCount} luci: ${filePath}`);
+}
 
 async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	const start = Date.now();
@@ -171,9 +221,11 @@ async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	return false;
 }
 
-
 async function startMqttServer() {
 	await waitForHueLinkButton();
+	
+	const vehicleCount = await getVehicleCount();
+	generateHueLightsJSON(vehicleCount);
 	
 	tcpServer.listen(mqttPort, () => {
 		console.log(`MQTT TCP server listening on port ${mqttPort}`);
