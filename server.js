@@ -857,34 +857,38 @@ app.post('/controllo-luci', async (req, res) => {
 });
 
 app.get('/stato-batteria-mezzi', async (req, res) => {
-  try {
-    const mezziSnap = await admin.firestore().collection('mezzi').get();
-    const mezziData = mezziSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+	if (!req.user || req.user.ruolo !== 'gestore') {
+		req.session.error = 'Accesso riservato ai gestori';
+		return res.redirect('/');
+	}
+	try {
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const mezziData = mezziSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // Contatori per numerazione leggibile
-    const counters = {};
-    const mezzi = mezziData.map(m => {
-      const tipo = m.tipo || 'Mezzo';
-	  const id = m.id;
+		// Contatori per numerazione leggibile
+		const counters = {};
+		const mezzi = mezziData.map(m => {
+		const tipo = m.tipo || 'Mezzo';
+		const id = m.id;
 
-      const isElettrico = 
-        tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
+		const isElettrico = 
+			tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
 
-      return {
-        ...m,
-        displayName: `#${id}`,
-        batteria: isElettrico ? (m.batteria ?? 0) : null
-      };
-    });
+		return {
+			...m,
+			displayName: `#${id}`,
+			batteria: isElettrico ? (m.batteria ?? 0) : null
+		};
+		});
 
-    const parcheggiSnap = await admin.firestore().collection('parcheggi').get();
-    const parcheggi = parcheggiSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+		const parcheggiSnap = await admin.firestore().collection('parcheggi').get();
+		const parcheggi = parcheggiSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    res.render('stato-batteria-mezzi', { mezzi, parcheggi, error: null, success: null });
-  } catch (e) {
-    console.error('Errore stato-batteria-mezzi:', e);
-    res.render('stato-batteria-mezzi', { mezzi: [], parcheggi: [], error: 'Errore nel recupero mezzi', success: null });
-  }
+		res.render('stato-batteria-mezzi', { mezzi, parcheggi, error: null, success: null });
+	} catch (e) {
+		console.error('Errore stato-batteria-mezzi:', e);
+		res.render('stato-batteria-mezzi', { mezzi: [], parcheggi: [], error: 'Errore nel recupero mezzi', success: null });
+	}
 });
 
 app.get('/products', (req, res) => {
