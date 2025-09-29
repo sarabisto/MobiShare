@@ -1582,7 +1582,58 @@ app.post('/danno-risolto', async (req, res) => {
     }
 });
 
+app.get('/feedback', async(req, res) => {
 
+	try {
+        // Recupera tutti i feedback dalla tabella rides, ordinati per endTime decrescente
+        const ridesSnap = await admin.firestore()
+            .collection('rides')
+            .where('feedback', '!=', null)
+            .orderBy('endTime', 'desc')
+            .get();
+
+		const userIds = Array.from(new Set(
+            ridesSnap.docs
+                .map(doc => doc.data())
+                .filter(data => data.feedback && data.feedback.trim().length > 0)
+                .map(data => data.userId)
+        ));
+
+		const userDocs = await Promise.all(
+            userIds.map(uid =>
+                admin.firestore().collection('users').doc(uid).get()
+            )
+        );
+        const userIdToNome = {};
+        userDocs.forEach((doc, i) => {
+            userIdToNome[userIds[i]] = doc.exists ? doc.data().nome : userIds[i];
+        });
+
+        const feedbacks = ridesSnap.docs
+            .map(doc => doc.data())
+            .filter(data => data.feedback && data.feedback.trim().length > 0)
+            .map(data => ({
+                userId: userIdToNome[data.userId] || data.userId,
+                testo: data.feedback || '',
+                danni: Array.isArray(data.danni)
+                    ? data.danni
+                    : (typeof data.danni === 'string' && data.danni.length > 0
+                        ? data.danni.split(',').map(d => d.trim())
+                        : []),
+                endTime: data.endTime && data.endTime.toDate ? data.endTime.toDate().toLocaleString('it-IT') : ''
+            }));
+	
+	res.render('feedback', {
+		title: 'Feedback',
+		currentPage: 'feedback',
+		feedbacks
+	});
+	} catch (error) {
+		console.error('Errore nel recupero dei feedback:', error);
+		req.session.error = 'Errore nel recupero dei feedback';
+		return res.redirect('/feedback');
+	}
+});
 
 app.listen(port, () => {
 	console.log(`MobiShare running at http://localhost:${port}`);
