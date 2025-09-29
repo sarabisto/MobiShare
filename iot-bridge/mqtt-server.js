@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 const fs = require('fs');
 const path = require('path');
 const { verifyMqttAuth } = require('./mqtt-auth');
-const { getVehicleCount } = require('./firestore-utils');
+const { getVehicleCount, getElectricVehicles } = require('./firestore-utils');
 
 dotenv.config();
 try {
@@ -110,7 +110,6 @@ aedes.authorizePublish = (client, packet, callback) => {
 	callback(new Error('Unauthorized topic'));
 };
 
-// Autorizzazione alla sottoscrizione
 aedes.authorizeSubscribe = (client, sub, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -150,7 +149,6 @@ aedes.on('publish', async (packet, client) => {
 				console.error('Errore comando luce:', err.message);
 			}
 		}
-		
 		
 		if (topic === 'mobishare/test') {
 			console.log(`Messaggio di test ricevuto: ${message}`);
@@ -209,6 +207,52 @@ function generateHueLightsJSON(vehicleCount) {
 	fs.writeFileSync(filePath, JSON.stringify(hueConfig, null, 2));
 	console.log(`File JSON generato con ${vehicleCount} luci: ${filePath}`);
 }
+
+async function updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL) {
+	try {
+		const vehicles = await getElectricVehicles(); // qui la query spostata in firestore-utils.js
+		
+		for (let i = 0; i < vehicles.length; i++) {
+			const vehicle = vehicles[i];
+			let on = true;
+			let hue = 0;
+			let sat = 0;
+			
+			if (!vehicle.isElettrico || vehicle.batteria === null) {
+				on = false;
+			} else if (vehicle.batteria < 20) {
+				hue = 0;
+				sat = 254;
+			} else if (vehicle.batteria <= 60) {
+				hue = 8000;
+				sat = 254;
+			} else {
+				hue = 25500;
+				sat = 254;
+			}
+			
+			await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${i + 1}/state`, { on });
+			
+			if (on) {
+				await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${i + 1}/state`, {
+					hue,
+					sat,
+					bri: 254
+				});
+			}
+			
+			console.log(`Lampadina ${i + 1} aggiornata: ${vehicle.batteria}%`);
+		}
+	} catch (err) {
+		console.error('Errore aggiornamento lampadine:', err.message);
+	}
+}
+
+setInterval(() => {
+	if (HUE_USERNAME) {
+		updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL);
+	}
+}, 10000);
 
 async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	const start = Date.now();

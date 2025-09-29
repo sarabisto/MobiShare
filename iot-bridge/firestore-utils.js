@@ -1,6 +1,6 @@
 const admin = require('firebase-admin');
 
-async function updateVehicleStatus(vehicleId, statusData) {
+/*async function updateVehicleStatus(vehicleId, statusData) {
 	try {
 		const updateData = {
 			...statusData,
@@ -19,7 +19,7 @@ async function updateVehicleStatus(vehicleId, statusData) {
 		console.error(`Error updating vehicle ${vehicleId} status:`, error);
 		return false;
 	}
-}
+}*/
 
 async function getVehicleCount() {
 	try {
@@ -32,7 +32,29 @@ async function getVehicleCount() {
 	}
 }
 
+async function getElectricVehicles() {
+	try {
+		const snapshot = await admin.firestore().collection('mezzi').get();
+		const vehicles = [];
+		
+		snapshot.forEach(doc => {
+			const data = doc.data();
+			vehicles.push({
+				id: doc.id,
+				isElettrico: data.isElettrico || false,
+				batteria: data.batteria ?? 0
+			});
+		});
+		
+		return vehicles;
+	} catch (err) {
+		console.error('Errore recupero veicoli:', err);
+		return [];
+	}
+}
+
 module.exports = {
-	updateVehicleStatus,
-	getVehicleCount
+	/*updateVehicleStatus,*/
+	getVehicleCount,
+	getElectricVehicles
 };
