@@ -779,6 +779,7 @@ app.get('/stato-batteria-mezzi', async (req, res) => {
 	}
 });
 
+
 app.get('/products', (req, res) => {
 	res.render('products', {
 		title: 'MobiShare - Prodotto',
