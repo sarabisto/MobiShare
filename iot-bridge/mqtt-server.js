@@ -32,6 +32,21 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
+function setupFirestoreSync() {
+	admin.firestore().collection('mezzi')
+		.onSnapshot((snapshot) => {
+			snapshot.docChanges().forEach((change) => {
+				if (change.type === 'modified') {
+					const mezzo = change.doc.data();
+					console.log(`Stato mezzo ${mezzo.id} cambiato: ${mezzo.stato}`);
+					updateMezzoLight(mezzo.id, mezzo.stato);
+				}
+			});
+		});
+	
+	console.log('Firestore sync attivato per sincronizzazione luci');
+}
+
 async function registerHueUser() {
 	try {
 		const response = await axios.post(`${HUE_EMULATOR_BASE_URL}`, {

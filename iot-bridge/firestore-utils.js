@@ -13,6 +13,21 @@ async function updateVehicleStatus(mezzoId, status) {
 				stato: status,
 				ultimoAggiornamento: admin.firestore.FieldValue.serverTimestamp()
 			});
+			
+			if (global.aedesInstance) {
+				const statoMessage = {
+					mezzoId: Number(mezzoId),
+					stato: status,
+					timestamp: new Date().toISOString(),
+					source: 'firestore_sync'
+				};
+				
+				global.aedesInstance.publish({
+					topic: 'mobishare/mezzi/stato',
+					payload: JSON.stringify(statoMessage)
+				});
+			}
+			
 			return true;
 		}
 		return false;
