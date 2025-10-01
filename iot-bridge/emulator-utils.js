@@ -185,12 +185,32 @@ function setupFirestoreSync() {
 					}
 					
 					console.log(`Stato mezzo ${mezzo.id} cambiato: ${mezzo.stato}`);
+					
+					if (global.aedesInstance) {
+						const statoMessage = {
+							mezzoId: Number(mezzo.id),
+							stato: mezzo.stato || 'Disponibile',
+							batteria: mezzo.batteria || 100,
+							timestamp: new Date().toISOString(),
+							source: 'firestore_sync'
+						};
+						
+						global.aedesInstance.publish({
+							topic: 'mobishare/mezzi/stato',
+							payload: JSON.stringify(statoMessage),
+							qos: 1,
+							retain: true
+						});
+						
+						console.log(`📤 MQTT: Pubblicato aggiornamento per mezzo ${mezzo.id}: ${mezzo.stato}`);
+					}
+					
 					updateMezzoLight(mezzo.id, mezzo.stato);
 				}
 			});
 		});
 	
-	console.log('Firestore sync attivato per sincronizzazione luci');
+	console.log('Firestore sync attivato per sincronizzazione luci e MQTT');
 	
 	global.ignoreNextFirestoreUpdate = () => {
 		ignoreNextUpdate = true;
