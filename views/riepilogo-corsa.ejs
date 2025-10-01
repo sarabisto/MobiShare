@@ -37,7 +37,6 @@
                 <div class="card-body">
                     <form id="riepilogoForm" action="/conferma-termine-corsa" method="POST">
                         <input type="hidden" name="rideId" value="<%= ride.id %>">
-
                         <%
                         var _costo = Number(ride.costo || 0);
                         var _saldo = Number((user && user.saldo) || 0);
@@ -65,7 +64,7 @@
                             </select>
                         </div>
 
-                        <% if (isElettrico && typeof ride.batteria === 'number') { %>
+                        <%if (isElettrico && typeof ride.batteria === 'number') { %>
                             <div class="mb-4">
                                 <h3 class="h6 section-title">Stato Batteria</h3>
                                 <div class="progress" style="height: 25px;">
@@ -80,6 +79,7 @@
                                     </div>
                                 </div>
                             </div>
+                            <input type="hidden" name="batteria" value="<%= ride.batteria %>">
                         <% } %>
 
                         <div class="mb-3">

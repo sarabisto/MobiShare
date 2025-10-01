@@ -280,8 +280,10 @@ app.get('/', async (req, res) => {
 			
 			const danniSnap = await admin.firestore().collection('danni').get();
 			const danni = danniSnap.docs.map(doc => doc.data());
+			const mezziBatteriaScarica = danni.filter(d => d.tipoDanno && d.tipoDanno.includes('Batteria scarica'));
+			const numeroMezziBatteriaScarica = new Set(mezziBatteriaScarica.map(d => d.mezzoId)).size;
 			const mezziInManutenzione = new Set(danni.map(d => d.mezzoId));
-			const numeroMezziInManutenzione = mezziInManutenzione.size;
+			const numeroMezziInManutenzione = mezziInManutenzione.size-numeroMezziBatteriaScarica;
 			
 			res.render('index', {
 				title: 'MobiShare - Home',
@@ -289,7 +291,8 @@ app.get('/', async (req, res) => {
 				numeroUtentiSospesi: numeroUtentiSospesi,
 				parcheggi,
 				tariffe,
-				numeroMezziInManutenzione
+				numeroMezziInManutenzione,
+				numeroMezziBatteriaScarica
 			});
 		}catch (error) {
 			console.error('Errore nel recupero degli utenti sospesi:', error);
@@ -1486,6 +1489,33 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			puntiGuadagnati = 1 + (costo * 0.1);
 		}
 		let possibileGuadagno =  1 + (costo * 0.1);
+
+		const mezzoSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', rideData.mezzoId)
+			.limit(1)
+			.get();
+
+		let nuovaBatteria = null;
+		if (!mezzoSnap.empty) {
+		const mezzo = mezzoSnap.docs[0].data();
+		const mezzoTipo = mezzo.tipo?.toLowerCase() || '';
+		let consumo = 0;
+			if (mezzoTipo.includes('monopattino elettrico')) {
+				consumo = Math.ceil(durataMinuti * 1); // 1% ogni minuto
+			} else if (mezzoTipo.includes('bicicletta elettrica')) {
+				consumo = Math.ceil(durataMinuti / 2); // 1% ogni 2 minuti
+			}
+			if (typeof mezzo.batteria === 'number') {
+				nuovaBatteria = Math.max(0, mezzo.batteria - consumo);
+				if (nuovaBatteria < 0) nuovaBatteria = 0;
+			}
+		}
+
+		await mezzoSnap.docs[0].ref.update({
+			batteria: nuovaBatteria
+		});
+
 		
 		const rideForTemplate = {
 			id: rideDoc.id,
@@ -1497,7 +1527,8 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			parcheggioPartenza,
 			danni: [],
 			puntiGuadagnati: Number(puntiGuadagnati.toFixed(2)),
-			isMezzoElettrico: isMezzoElettrico
+			isMezzoElettrico: isMezzoElettrico,
+			batteria: nuovaBatteria
 		};
 		
 		res.render('riepilogo-corsa', {
@@ -1550,6 +1581,17 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		let danniMultipli = danni || [];
 		if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
 		if (dannoAltro?.trim()) danniMultipli.push(dannoAltro.trim());
+
+		const mezzoSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', rideData.mezzoId)
+			.limit(1)
+			.get();
+
+		if (batteria<15 && mezzoSnap.docs[0].data().isElettrico) {
+			if (!danniMultipli.includes('Batteria scarica')) 
+				danniMultipli.push('batteria scarica');
+		}
 		
 		// Aggiorna dettagli corsa (ma NON chiudere ancora se saldo negativo)
 		await rideRef.update({
@@ -1560,7 +1602,7 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			// status aggiornato più sotto
 			dataConferma: admin.firestore.FieldValue.serverTimestamp()
 		});
-		
+
 		// Registra danni segnalati
 		const userDoc = await admin.firestore().collection('users').doc(uid).get();
 		const nomeUtente = userDoc.exists ? userDoc.data().nome : uid;
@@ -1579,14 +1621,8 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			}
 		}
 		
-		// Aggiorna stato mezzo (lo rendiamo disponibile se niente danni)
-		const mezzoSnap = await admin.firestore()
-			.collection('mezzi')
-			.where('id', '==', rideData.mezzoId)
-			.limit(1)
-			.get();
-		
 		let nuovoStatoMezzo = 'Disponibile';
+
 		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
 			nuovoStatoMezzo = 'Non disponibile';
 		}
@@ -1595,19 +1631,29 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			await mezzoSnap.docs[0].ref.update({
 				stato: nuovoStatoMezzo,
 				id_parcheggio: Number(parcheggioArrivo),
-				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp(),
 			});
 			// Invia comando MQTT per aggiornare la luce a verde
 			if (!mqttClient || !mqttClient.connected) {
 				await connectMqttClient(uid, req.user.ruolo);
 			}
-			
-			const comando = {
-				action: 'sblocca',
-				mezzoId: rideData.mezzoId,
-				userId: uid,
-				timestamp: new Date().toISOString()
-			};
+
+			let comando = {};
+			if(nuovoStatoMezzo === 'Disponibile') {
+				comando = {
+					action: 'sblocca',
+					mezzoId: rideData.mezzoId,
+					userId: uid,
+					timestamp: new Date().toISOString()
+				};
+			}else{
+				comando = {
+					action: 'blocca',
+					mezzoId: rideData.mezzoId,
+					userId: uid,
+					timestamp: new Date().toISOString()
+				};
+			}
 			
 			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
 		}
