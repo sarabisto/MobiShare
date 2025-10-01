@@ -93,18 +93,15 @@ aedes.authorizePublish = (client, packet, callback) => {
 	
 	const topic = packet.topic;
 	
-	if (topic === 'mobishare/test') {
+	if (['mobishare/test', 'mobishare/luci', 'mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null);
 		}
 		return callback(new Error('Solo i gestori possono pubblicare su questo topic'));
 	}
 	
-	if (topic === 'mobishare/luci') {
-		if (client.ruolo === 'gestore') {
-			return callback(null);
-		}
-		return callback(new Error('Solo i gestori possono controllare le luci'));
+	if (topic === 'mobishare/mezzi/prenotazione') {
+		return callback(null);
 	}
 	
 	callback(new Error('Unauthorized topic'));
@@ -115,12 +112,22 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 		return callback(new Error('Unauthorized'));
 	}
 	
-	if (['server', 'gestore'].includes(client.ruolo)) {
+	const topic = sub.topic;
+	
+	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche'].includes(topic)) {
 		return callback(null, sub);
+	}
+	
+	if (['mobishare/mezzi/comando', 'mobishare/luci'].includes(topic)) {
+		if (['server', 'gestore'].includes(client.ruolo)) {
+			return callback(null, sub);
+		}
+		return callback(new Error('Unauthorized subscription'));
 	}
 	
 	return callback(new Error('Unauthorized subscription'));
 };
+
 
 aedes.on('publish', async (packet, client) => {
 	if (!client) return;
@@ -150,8 +157,58 @@ aedes.on('publish', async (packet, client) => {
 			}
 		}
 		
-		if (topic === 'mobishare/test') {
-			console.log(`Messaggio di test ricevuto: ${message}`);
+		if (topic === 'mobishare/mezzi/comando') {
+			try {
+				const comando = JSON.parse(message);
+				console.log(`Comando ricevuto per mezzo ${comando.mezzoId}:`, comando.action);
+				
+				// Aggiorna stato nel database
+				await updateMezzoStatus(comando.mezzoId, comando.action);
+				
+				// Invia notifica di stato aggiornato
+				const statoMessage = {
+					mezzoId: comando.mezzoId,
+					stato: comando.action === 'blocca' ? 'bloccato' : 'sbloccato',
+					timestamp: new Date().toISOString(),
+					userId: client.userId
+				};
+				
+				aedes.publish({
+					topic: 'mobishare/mezzi/stato',
+					payload: JSON.stringify(statoMessage)
+				});
+				
+			} catch (err) {
+				console.error('Errore comando mezzo:', err.message);
+			}
+		}
+		
+		if (topic === 'mobishare/mezzi/prenotazione') {
+			try {
+				const prenotazione = JSON.parse(message);
+				console.log(`Prenotazione mezzo ${prenotazione.mezzoId} da utente ${prenotazione.userId}`);
+				
+				const canUnlock = await verificaPrenotazione(prenotazione.userId, prenotazione.mezzoId);
+				
+				const response = {
+					mezzoId: prenotazione.mezzoId,
+					userId: prenotazione.userId,
+					autorizzato: canUnlock,
+					timestamp: new Date().toISOString()
+				};
+				
+				aedes.publish({
+					topic: 'mobishare/mezzi/risposta',
+					payload: JSON.stringify(response)
+				});
+				
+				if (canUnlock) {
+					await updateMezzoStatus(prenotazione.mezzoId, 'sbloccato');
+				}
+				
+			} catch (err) {
+				console.error('Errore prenotazione:', err.message);
+			}
 		}
 		
 	} catch (error) {
