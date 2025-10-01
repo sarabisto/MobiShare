@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 const fs = require('fs');
 const path = require('path');
 const { verifyMqttAuth } = require('./mqtt-auth');
-const { getVehicleCount, getElectricVehicles } = require('./firestore-utils');
+const { getVehicleCount, getElectricVehicles, updateVehicleStatus } = require('./firestore-utils');
 
 dotenv.config();
 try {
@@ -52,6 +52,93 @@ async function registerHueUser() {
 		console.error('Errore durante registrazione Hue user:', err.message);
 	}
 	return null;
+}
+
+async function verificaPrenotazione(userId, mezzoId) {
+	try {
+		// Verifica credito utente
+		const userDoc = await admin.firestore().collection('users').doc(userId).get();
+		if (!userDoc.exists) return false;
+		
+		const userData = userDoc.data();
+		if (userData.saldo <= 0 || userData.stato_profilo === 'sospeso') {
+			return false;
+		}
+		
+		// Verifica disponibilità mezzo
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzoId))
+			.limit(1)
+			.get();
+		
+		if (mezziSnap.empty) return false;
+		
+		const mezzo = mezziSnap.docs[0].data();
+		if (mezzo.stato !== 'Disponibile') return false;
+		
+		// Verifica batteria per mezzi elettrici
+		if (mezzo.isElettrico && (mezzo.batteria || 0) < 10) {
+			return false;
+		}
+		
+		return true;
+	} catch (error) {
+		console.error('Errore verifica prenotazione:', error);
+		return false;
+	}
+}
+
+// FUNZIONE PER AGGIORNARE LUCE MEZZO
+async function updateMezzoLight(mezzoId, stato) {
+	if (!HUE_USERNAME) return;
+	
+	try {
+		// Usa l'ID numerico del mezzo come ID luce
+		const lightId = Number(mezzoId);
+		
+		let on = false;
+		let hue = 0;
+		let sat = 0;
+		
+		switch (stato) {
+			case 'sbloccato':
+			case 'Disponibile':
+				// Verde per mezzo sbloccato/disponibile
+				on = true;
+				hue = 25500; // Verde
+				sat = 254;
+				break;
+			case 'bloccato':
+			case 'Non disponibile':
+				// Rosso per mezzo bloccato/non disponibile
+				on = true;
+				hue = 0; // Rosso
+				sat = 254;
+				break;
+			case 'In uso':
+				// Blu per mezzo in uso
+				on = true;
+				hue = 46920; // Blu
+				sat = 254;
+				break;
+			default:
+				on = false; // Spento
+		}
+		
+		await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${lightId}/state`, {
+			on,
+			hue,
+			sat,
+			bri: on ? 254 : 0,
+			alert: "none"
+		});
+		
+		console.log(`Luce ${lightId} (mezzo ${mezzoId}) aggiornata: ${stato}`);
+		
+	} catch (err) {
+		console.error(`Errore aggiornamento luce per mezzo ${mezzoId}:`, err.message);
+	}
 }
 
 aedes.on('client', (client) => {
@@ -114,10 +201,12 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 	
 	const topic = sub.topic;
 	
-	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche'].includes(topic)) {
+	// Permetti a tutti gli utenti autenticati di sottoscrivere a questi topic
+	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta'].includes(topic)) {
 		return callback(null, sub);
 	}
 	
+	// Solo gestori possono sottoscrivere a questi topic
 	if (['mobishare/mezzi/comando', 'mobishare/luci'].includes(topic)) {
 		if (['server', 'gestore'].includes(client.ruolo)) {
 			return callback(null, sub);
@@ -127,7 +216,6 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 	
 	return callback(new Error('Unauthorized subscription'));
 };
-
 
 aedes.on('publish', async (packet, client) => {
 	if (!client) return;
@@ -162,13 +250,25 @@ aedes.on('publish', async (packet, client) => {
 				const comando = JSON.parse(message);
 				console.log(`Comando ricevuto per mezzo ${comando.mezzoId}:`, comando.action);
 				
+				let nuovoStato;
+				if (comando.action === 'blocca') {
+					nuovoStato = 'Non disponibile';
+				} else if (comando.action === 'sblocca') {
+					nuovoStato = 'Disponibile';
+				} else if (comando.action === 'in_uso') {
+					nuovoStato = 'In uso';
+				}
+				
 				// Aggiorna stato nel database
-				await updateMezzoStatus(comando.mezzoId, comando.action);
+				await updateVehicleStatus(comando.mezzoId, nuovoStato);
+				
+				// Aggiorna la luce del mezzo
+				await updateMezzoLight(comando.mezzoId, nuovoStato);
 				
 				// Invia notifica di stato aggiornato
 				const statoMessage = {
 					mezzoId: comando.mezzoId,
-					stato: comando.action === 'blocca' ? 'bloccato' : 'sbloccato',
+					stato: nuovoStato,
 					timestamp: new Date().toISOString(),
 					userId: client.userId
 				};
@@ -188,6 +288,7 @@ aedes.on('publish', async (packet, client) => {
 				const prenotazione = JSON.parse(message);
 				console.log(`Prenotazione mezzo ${prenotazione.mezzoId} da utente ${prenotazione.userId}`);
 				
+				// Verifica credito utente e disponibilità mezzo
 				const canUnlock = await verificaPrenotazione(prenotazione.userId, prenotazione.mezzoId);
 				
 				const response = {
@@ -203,7 +304,9 @@ aedes.on('publish', async (packet, client) => {
 				});
 				
 				if (canUnlock) {
-					await updateMezzoStatus(prenotazione.mezzoId, 'sbloccato');
+					// Sblocca il mezzo e aggiorna la luce
+					await updateVehicleStatus(prenotazione.mezzoId, 'In uso');
+					await updateMezzoLight(prenotazione.mezzoId, 'In uso');
 				}
 				
 			} catch (err) {
@@ -267,38 +370,60 @@ function generateHueLightsJSON(vehicleCount) {
 
 async function updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL) {
 	try {
-		const vehicles = await getElectricVehicles(); // qui la query spostata in firestore-utils.js
+		const vehicles = await getElectricVehicles();
 		
 		for (let i = 0; i < vehicles.length; i++) {
 			const vehicle = vehicles[i];
+			const lightId = Number(vehicle.id); // Usa l'ID numerico del mezzo come ID luce
+			
+			const mezzoSnap = await admin.firestore()
+				.collection('mezzi')
+				.where('id', '==', Number(vehicle.id))
+				.limit(1)
+				.get();
+			
+			if (mezzoSnap.empty) continue;
+			
+			const mezzo = mezzoSnap.docs[0].data();
+			const stato = mezzo.stato || 'Disponibile';
+			
 			let on = true;
 			let hue = 0;
 			let sat = 0;
+			let alert = "none";
 			
-			if (!vehicle.isElettrico || vehicle.batteria === null) {
-				on = false;
-			} else if (vehicle.batteria < 20) {
-				hue = 0;
-				sat = 254;
-			} else if (vehicle.batteria <= 60) {
-				hue = 8000;
-				sat = 254;
-			} else {
+			// Determina colore in base allo stato
+			if (stato === 'Disponibile') {
+				// Verde per disponibile
 				hue = 25500;
 				sat = 254;
+				
+				// Per mezzi elettrici con batteria scarica, lampeggia arancione
+				if (vehicle.isElettrico && (vehicle.batteria || 0) < 20) {
+					hue = 8000; // Arancione
+					alert = "lselect";
+				}
+			} else if (stato === 'Non disponibile') {
+				// Rosso per non disponibile
+				hue = 0;
+				sat = 254;
+			} else if (stato === 'In uso') {
+				// Blu per in uso
+				hue = 46920;
+				sat = 254;
+			} else {
+				on = false;
 			}
 			
-			await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${i + 1}/state`, { on });
+			await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${lightId}/state`, {
+				on,
+				hue,
+				sat,
+				bri: 254,
+				alert
+			});
 			
-			if (on) {
-				await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${i + 1}/state`, {
-					hue,
-					sat,
-					bri: 254
-				});
-			}
-			
-			console.log(`Lampadina ${i + 1} aggiornata: ${vehicle.batteria}%`);
+			console.log(`Luce ${lightId} (mezzo ${vehicle.id}) aggiornata: ${stato} - Batteria: ${vehicle.batteria}%`);
 		}
 	} catch (err) {
 		console.error('Errore aggiornamento lampadine:', err.message);
@@ -328,6 +453,14 @@ async function startMqttServer() {
 	const vehicleCount = await getVehicleCount();
 	generateHueLightsJSON(vehicleCount);
 	
+	setTimeout(async () => {
+		console.log('Inizializzazione luci mezzi...');
+		const vehicles = await getElectricVehicles();
+		for (const vehicle of vehicles) {
+			await updateMezzoLight(vehicle.id, vehicle.stato || 'Disponibile');
+		}
+	}, 2000);
+	
 	tcpServer.listen(mqttPort, () => {
 		console.log(`MQTT TCP server listening on port ${mqttPort}`);
 	});
@@ -350,15 +483,6 @@ aedes.on('clientError', (client, err) => {
 
 aedes.on('connectionError', (client, err) => {
 	console.log(`Connection error (${client?.id || 'unknown'}):`, err.message);
-});
-
-aedes.on('clientDisconnect', (client) => {
-	console.log('Client disconnesso:', {
-		id: client.id,
-		userId: client.userId || 'non autenticato',
-		ruolo: client.ruolo || 'non definito',
-		ip: client.conn?.remoteAddress || 'indirizzo non disponibile'
-	});
 });
 
 aedes.on('clientDisconnect', (client) => {
