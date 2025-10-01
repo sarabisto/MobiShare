@@ -74,6 +74,7 @@
             <th>Parcheggio</th>
             <th>Stato</th>
             <th style="min-width:220px;">Batteria</th>
+            <th style="min-width:120px;">Azione</th>
           </tr>
         </thead>
         <tbody>
@@ -117,6 +118,21 @@
                     </div>
                     <span class="battery-label"><%= batt %>%</span>
                   </div>
+                <% } %>
+              </td>
+              <td>
+                <% if (stato === 'Disponibile') { %>
+                  <form action="/iot/blocca-mezzo" method="POST" style="display:inline;">
+                    <input type="hidden" name="mezzoId" value="<%= m.id %>">
+                    <button type="submit" class="btn btn-danger btn-sm">Blocca</button>
+                  </form>
+                <% } else if (stato === 'Non disponibile') { %>
+                  <form action="/iot/sblocca-mezzo" method="POST" style="display:inline;">
+                    <input type="hidden" name="mezzoId" value="<%= m.id %>">
+                    <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
+                  </form>
+                <% } else { %>
+                  <span class="text-muted">—</span>
                 <% } %>
               </td>
             </tr>
