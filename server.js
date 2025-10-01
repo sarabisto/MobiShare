@@ -111,7 +111,6 @@ async function connectMqttClient(userId, ruolo) {
 	}
 }
 
-//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -220,8 +219,6 @@ const requireGestore = (req, res, next) => {
 
 app.use(checkAuth);
 
-// funzioni
-
 //funzione per la geolicalizzazione degli indirizzi dei parcheggi
 async function getCoordinates(via) {
 	try {
@@ -250,8 +247,6 @@ async function getCollectionData(collectionName) {
 	const snapshot = await admin.firestore().collection(collectionName).get();
 	return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 }
-
-module.exports = { getCollectionData };
 
 app.use((req, res, next) => {
 	res.locals.user = req.user;
@@ -546,7 +541,7 @@ app.post('/login', async (req, res) => {
 		}
 		
 		// Create session with ID token
-		const expiresIn = 60 * 60 * 24  * 1000; // 5 days
+		const expiresIn = 60 * 60 * 24 * 1000;
 		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
 		
 		if (!cookieSuccess) {
