@@ -193,6 +193,20 @@ const checkAuth = async (req, res, next) => {
 	next();
 };
 
+const requireGestore = (req, res, next) => {
+	if (!req.user) {
+		req.session.error = 'Accesso non autorizzato. Effettua il login.';
+		return res.redirect('/login');
+	}
+	
+	if (req.user.ruolo !== 'gestore') {
+		req.session.error = 'Accesso riservato ai gestori del sistema.';
+		return res.redirect('/');
+	}
+	
+	next();
+};
+
 app.use(checkAuth);
 
 // funzioni
@@ -676,12 +690,7 @@ app.get('/api/mqtt-token', async (req, res) => {
 	}
 });
 
-app.get('/controllo-luci', async (req, res) => {
-	if (!req.user || req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori';
-		return res.redirect('/');
-	}
-	
+app.get('/controllo-luci', requireGestore, async (req, res) => {
 	try {
 		await connectMqttClient(req.user.uid);
 		
@@ -703,12 +712,7 @@ app.get('/controllo-luci', async (req, res) => {
 	}
 });
 
-app.post('/controllo-luci', async (req, res) => {
-	if (!req.user || req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori';
-		return res.redirect('/');
-	}
-	
+app.post('/controllo-luci', requireGestore, async (req, res) => {
 	const { luceId, azione } = req.body;
 	
 	if (!luceId || !azione) {
@@ -746,34 +750,28 @@ app.post('/controllo-luci', async (req, res) => {
 	}
 });
 
-app.get('/stato-batteria-mezzi', async (req, res) => {
-	if (!req.user || req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori';
-		return res.redirect('/');
-	}
+app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
 	try {
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
 		const mezziData = mezziSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-		// Contatori per numerazione leggibile
-		const counters = {};
+		
 		const mezzi = mezziData.map(m => {
-		const tipo = m.tipo || 'Mezzo';
-		const id = m.id;
-
-		const isElettrico = 
-			tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
-
-		return {
-			...m,
-			displayName: `#${id}`,
-			batteria: isElettrico ? (m.batteria ?? 0) : null
-		};
+			const tipo = m.tipo || 'Mezzo';
+			const id = m.id;
+			
+			const isElettrico =
+				tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
+			
+			return {
+				...m,
+				displayName: `#${id}`,
+				batteria: isElettrico ? (m.batteria ?? 0) : null
+			};
 		});
-
+		
 		const parcheggiSnap = await admin.firestore().collection('parcheggi').get();
 		const parcheggi = parcheggiSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
+		
 		res.render('stato-batteria-mezzi', { mezzi, parcheggi, error: null, success: null });
 	} catch (e) {
 		console.error('Errore stato-batteria-mezzi:', e);
@@ -809,7 +807,7 @@ app.get('/rate', async (req, res) => {
 	}
 });
 
-app.get('/gestione-utenti-sospesi', async(req, res) => {
+app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
 	try{
 		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
 		const utenti = utentiSnapshot.docs.map(doc => ({
@@ -828,7 +826,7 @@ app.get('/gestione-utenti-sospesi', async(req, res) => {
 	}
 });
 
-app.post('/sblocca-utente', async (req, res) => {
+app.post('/sblocca-utente', requireGestore, async (req, res) => {
 	const email = req.body.email;
 	try {
 		const utente = await admin.firestore().collection('users').where("email","==",email).get();
@@ -840,7 +838,7 @@ app.post('/sblocca-utente', async (req, res) => {
 		await utenteData.ref.update({
 			stato_profilo: 'attivo'
 		});
-
+		
 		req.session.success = 'Utente sbloccato con successo.';
 		res.redirect('/gestione-utenti-sospesi');
 	}
@@ -1702,6 +1700,153 @@ app.get('/feedback', async(req, res) => {
         req.session.error = 'Errore nel recupero dei feedback';
         return res.redirect('/feedback');
     }
+});
+
+/*
+ IOT - MQTT
+ */
+app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		req.session.error = 'ID mezzo mancante';
+		return res.redirect('/stato-parcheggio');
+	}
+	
+	try {
+		const comando = {
+			action: 'blocca',
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione MQTT:', err);
+				req.session.error = 'Errore nell\'invio del comando IoT';
+				return res.redirect('/stato-parcheggio');
+			}
+			
+			req.session.success = 'Comando di blocco inviato al mezzo!';
+			res.redirect('/stato-parcheggio');
+		});
+		
+	} catch (error) {
+		console.error('Errore blocco mezzo:', error);
+		req.session.error = 'Errore nell\'invio del comando IoT';
+		res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		req.session.error = 'ID mezzo mancante';
+		return res.redirect('/stato-parcheggio');
+	}
+	
+	try {
+		const comando = {
+			action: 'sblocca',
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione MQTT:', err);
+				req.session.error = 'Errore nell\'invio del comando IoT';
+				return res.redirect('/stato-parcheggio');
+			}
+			
+			req.session.success = 'Comando di sblocco inviato al mezzo!';
+			res.redirect('/stato-parcheggio');
+		});
+		
+	} catch (error) {
+		console.error('Errore sblocco mezzo:', error);
+		req.session.error = 'Errore nell\'invio del comando IoT';
+		res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/prenota-mezzo', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Devi essere loggato' });
+	}
+	
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		return res.status(400).json({ error: 'ID mezzo mancante' });
+	}
+	
+	try {
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		const prenotazione = {
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		mqttClient.publish('mobishare/mezzi/prenotazione', JSON.stringify(prenotazione), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione prenotazione:', err);
+				return res.status(500).json({ error: 'Errore nella prenotazione' });
+			}
+			
+			// Ascolta la risposta
+			mqttClient.subscribe('mobishare/mezzi/risposta', (err) => {
+				if (err) {
+					console.error('Errore sottoscrizione risposta:', err);
+					return res.status(500).json({ error: 'Errore nella prenotazione' });
+				}
+			});
+			
+			// Timeout per la risposta
+			const timeout = setTimeout(() => {
+				res.status(408).json({ error: 'Timeout nella risposta del sistema' });
+			}, 10000);
+			
+			// Gestione risposta
+			const handleMessage = (topic, message) => {
+				if (topic === 'mobishare/mezzi/risposta') {
+					try {
+						const response = JSON.parse(message.toString());
+						if (response.mezzoId === Number(mezzoId) && response.userId === req.user.uid) {
+							clearTimeout(timeout);
+							mqttClient.removeListener('message', handleMessage);
+							
+							if (response.autorizzato) {
+								res.json({ success: true, message: 'Mezzo sbloccato con successo!' });
+							} else {
+								res.status(403).json({ error: 'Mezzo non disponibile o credito insufficiente' });
+							}
+						}
+					} catch (e) {
+						console.error('Errore parsing risposta:', e);
+					}
+				}
+			};
+			
+			mqttClient.on('message', handleMessage);
+		});
+		
+	} catch (error) {
+		console.error('Errore prenotazione:', error);
+		res.status(500).json({ error: 'Errore nella prenotazione' });
+	}
 });
 
 app.listen(port, () => {
