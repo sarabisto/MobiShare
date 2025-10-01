@@ -21,8 +21,6 @@ const port = process.env.PORT || 3000;
 
 // Load service account for Firebase Admin SDK
 const serviceAccount = require('./serviceAccountKey.json');
-const {initializeApp} = require("firebase/app");
-const {getAuth, signInWithCustomToken} = require("firebase/auth");
 
 // Configure Firebase Admin SDK
 const firebaseConfig = {
