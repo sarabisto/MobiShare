@@ -60,7 +60,7 @@
                             <select id="parcheggioArrivoSelect" name="parcheggioArrivo" class="form-select" required>
                                 <option value="">Seleziona un parcheggio...</option>
                                 <% parcheggi.forEach(function(p){ %>
-                                    <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId == p.id ? 'selected' : '') %>><%= p.nome %> – <%= p.via %></option>
+                                    <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId === p.id ? 'selected' : '') %>><%= p.nome %> – <%= p.via %></option>
                                 <% }) %>
                             </select>
                         </div>
@@ -148,7 +148,7 @@
                                 </div>
                                 <div class="text-end">
                                     <% if (isElettrico) { %>
-                                        <h3 class="h4 text-primary mb-0">0</h3>
+                                        <h3 class="h4 text-primary mb-0"><%=possibileGuadagno.toFixed(2)%></h3>
                                         <p class="mb-0 small">Totale: <%= puntiTotali.toFixed(2) %></p>
                                     <% } else { %>
                                         <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati.toFixed(2) %> punti</h3>
@@ -171,7 +171,7 @@
                             </div>
 
                             <% if (saldoPost < 0) { %>
-                                <div class="alert alert-warning mt-3 mb-0">
+                                <div class="alert alert-danger mt-3 mb-0">
                                     <strong>Saldo insufficiente!</strong> Ti mancano &euro; <%= debito.toFixed(2) %> per chiudere la corsa.
                                 </div>
                             <% } %>

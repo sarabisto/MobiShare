@@ -32,6 +32,25 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
+async function syncAllLights() {
+	try {
+		console.log('Sincronizzazione completa di tutte le luci...');
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const mezzi = mezziSnap.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+		console.log(`Trovati ${mezzi.length} mezzi da sincronizzare`);
+		
+		for (const mezzo of mezzi) {
+			await updateMezzoLight(mezzo.id, mezzo.stato || 'Disponibile');
+		}
+		console.log('Sincronizzazione completa completata');
+	} catch (error) {
+		console.error('Errore nella sincronizzazione completa:', error);
+	}
+}
+
 function setupFirestoreSync() {
 	let ignoreNextUpdate = false;
 	
@@ -346,55 +365,66 @@ aedes.on('publish', async (packet, client) => {
 	}
 });
 
-function generateHueLightsJSON(vehicleCount) {
+async function generateHueLightsJSON() {
 	const filePath = path.join('hue-emulator', 'hue-emulator.json');
 	const lights = {};
 	
-	for (let i = 1; i <= vehicleCount; i++) {
-		lights[i] = {
-			state: {
-				on: true,
-				bri: 254,
-				hue: 4444 + i * 1000,
-				sat: 254,
-				xy: [0.0, 0.0],
-				ct: 0,
-				alert: "none",
-				effect: "none",
-				colormode: "hs",
-				reachable: true
+	try {
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const mezziIds = [];
+		
+		mezziSnap.forEach(doc => {
+			const mezzoId = Number(doc.data().id);
+			mezziIds.push(mezzoId);
+			
+			lights[mezzoId] = {
+				state: {
+					on: true,
+					bri: 254,
+					hue: 4444 + mezzoId * 1000,
+					sat: 254,
+					xy: [0.0, 0.0],
+					ct: 0,
+					alert: "none",
+					effect: "none",
+					colormode: "hs",
+					reachable: true
+				},
+				type: "Extended color light",
+				name: `Vehicle ${mezzoId}`,
+				modelid: "LCT001",
+				swversion: "65003148",
+				uniqueid: `00:17:88:01:00:d4:12:${8 + mezzoId}`,
+				pointsymbol: {
+					"1":"none","2":"none","3":"none","4":"none",
+					"5":"none","6":"none","7":"none","8":"none"
+				}
+			};
+		});
+		
+		const hueConfig = {
+			lights,
+			config: {
+				name: "Philips hue",
+				bridgeid: "000088FFFE00BBEE",
+				ipaddress: "192.168.1.11:8300",
+				linkbutton: false,
+				dhcp: true,
+				whitelist: {}
 			},
-			type: "Extended color light",
-			name: `Vehicle ${i}`,
-			modelid: "LCT001",
-			swversion: "65003148",
-			uniqueid: `00:17:88:01:00:d4:12:${8 + i}`,
-			pointsymbol: {
-				"1":"none","2":"none","3":"none","4":"none",
-				"5":"none","6":"none","7":"none","8":"none"
-			}
+			groups: {},
+			scenes: {},
+			schedules: {}
 		};
+		
+		fs.writeFileSync(filePath, JSON.stringify(hueConfig, null, 2));
+		console.log(`File JSON generato con ${mezziIds.length} luci per ID: [${mezziIds.join(', ')}]: ${filePath}`);
+		
+	} catch (error) {
+		console.error('Errore nella generazione del JSON luci:', error);
 	}
-	
-	const hueConfig = {
-		lights,
-		config: {
-			name: "Philips hue",
-			bridgeid: "000088FFFE00BBEE",
-			ipaddress: "192.168.1.11:8300",
-			linkbutton: false,
-			dhcp: true,
-			whitelist: {}
-		},
-		groups: {},
-		scenes: {},
-		schedules: {}
-	};
-	
-	fs.writeFileSync(filePath, JSON.stringify(hueConfig, null, 2));
-	console.log(`File JSON generato con ${vehicleCount} luci: ${filePath}`);
 }
-
+/*
 async function updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL) {
 	try {
 		const vehicles = await getElectricVehicles();
@@ -455,13 +485,14 @@ async function updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL)
 	} catch (err) {
 		console.error('Errore aggiornamento lampadine:', err.message);
 	}
-}
+}*/
 
+/*
 setInterval(() => {
 	if (HUE_USERNAME) {
 		updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL);
 	}
-}, 10000);
+}, 10000);*/
 
 async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	const start = Date.now();
@@ -474,21 +505,15 @@ async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	return false;
 }
 
+
 async function startMqttServer() {
 	await waitForHueLinkButton();
+	await generateHueLightsJSON();
 	
-	const vehicleCount = await getVehicleCount();
-	generateHueLightsJSON(vehicleCount);
 	setupFirestoreSync();
 	global.aedesInstance = aedes;
 	
-	setTimeout(async () => {
-		console.log('Inizializzazione luci mezzi...');
-		const vehicles = await getElectricVehicles();
-		for (const vehicle of vehicles) {
-			await updateMezzoLight(vehicle.id, vehicle.stato || 'Disponibile');
-		}
-	}, 2000);
+	await syncAllLights();
 	
 	tcpServer.listen(mqttPort, () => {
 		console.log(`MQTT TCP server listening on port ${mqttPort}`);

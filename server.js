@@ -47,10 +47,15 @@ const MQTT_PORT = process.env.MQTT_PORT || 1883;
 
 let mqttClient;
 
-async function connectMqttClient(userId) {
+async function connectMqttClient(userId, ruolo) {
 	try {
 		if (!userId) {
 			throw new Error('User ID non fornito per la connessione MQTT');
+		}
+		
+		if (ruolo !== 'gestore' && mqttClient && mqttClient.connected) {
+			mqttClient.end();
+			return;
 		}
 		
 		const customToken = await admin.auth().createCustomToken(userId);
@@ -69,16 +74,24 @@ async function connectMqttClient(userId) {
 		
 		mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
 			username: userId,
-			password: idToken
+			password: idToken,
+			reconnectPeriod: 0 // Disabilita riconnessione automatica
 		});
 		
 		mqttClient.on('connect', () => {
-			console.log(`Utente ${userId} connesso al broker MQTT`);
-			mqttClient.subscribe('mobishare/test', (err) => {
+			console.log(`Utente ${userId} (${ruolo}) connesso al broker MQTT`);
+			
+			if (ruolo === 'gestore') {
+				mqttClient.subscribe('mobishare/mezzi/comando', (err) => {
+					if (err) {
+						console.error('Errore nella sottoscrizione al topic comandi:', err);
+					}
+				});
+			}
+			
+			mqttClient.subscribe(['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche'], (err) => {
 				if (err) {
-					console.error('Errore nella sottoscrizione al topic di test:', err);
-				} else {
-					console.log('Sottoscritto al topic mobishare/test');
+					console.error('Errore nella sottoscrizione ai topic generali:', err);
 				}
 			});
 		});
@@ -88,7 +101,7 @@ async function connectMqttClient(userId) {
 		});
 		
 		mqttClient.on('error', (err) => {
-			console.error(`Errore nella connessione MQTT per ${userId}:`, err);
+			console.error(`Errore MQTT per ${userId}:`, err.message);
 		});
 		
 		mqttClient.on('close', () => {
@@ -96,9 +109,7 @@ async function connectMqttClient(userId) {
 		});
 		
 	} catch (error) {
-		console.error(`Errore nella connessione al broker MQTT per ${userId}:`, error);
-		console.log('Tentativo di riconnessione tra 5 secondi...');
-		setTimeout(() => connectMqttClient(userId), 5000);
+		console.error(`Errore connessione MQTT per ${userId}:`, error.message);
 	}
 }
 
@@ -694,7 +705,7 @@ app.get('/api/mqtt-token', async (req, res) => {
 
 app.get('/controllo-luci', requireGestore, async (req, res) => {
 	try {
-		await connectMqttClient(req.user.uid);
+		await connectMqttClient(uid, req.user.ruolo);
 		
 		res.render('controllo-luci', {
 			title: 'Controllo Luci',
@@ -724,7 +735,7 @@ app.post('/controllo-luci', requireGestore, async (req, res) => {
 	
 	try {
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(req.user.uid);
+			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
 		const messaggio = {
@@ -1339,7 +1350,7 @@ app.post('/avvia-corsa', async (req, res) => {
 		await mezzoDoc.ref.update({ stato: 'In uso' });
 		
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(uid);
+			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
 		const comando = {
@@ -1383,13 +1394,13 @@ app.post('/termina-corsa', async (req, res) => {
 		}
 		
 		const rideDoc = rideSnap.docs[0];
-		const rideData = rideDoc.data();
+		//const rideData = rideDoc.data();
 		
 		await rideDoc.ref.update({
 			endTime: admin.firestore.FieldValue.serverTimestamp(),
 			status: 'in_riepilogo'
 		});
-		
+		/*
 		const mezzoSnap = await admin.firestore()
 			.collection('mezzi')
 			.where('id', '==', rideData.mezzoId)
@@ -1401,7 +1412,7 @@ app.post('/termina-corsa', async (req, res) => {
 			
 			// Invia comando MQTT per aggiornare la luce a verde
 			if (!mqttClient || !mqttClient.connected) {
-				await connectMqttClient(uid);
+				await connectMqttClient(uid, req.user.ruolo);
 			}
 			
 			const comando = {
@@ -1412,7 +1423,7 @@ app.post('/termina-corsa', async (req, res) => {
 			};
 			
 			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
-		}
+		}*/
 		
 		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
 		
@@ -1610,12 +1621,26 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
 			nuovoStatoMezzo = 'Non disponibile';
 		}
+		
 		if (!mezzoSnap.empty) {
 			await mezzoSnap.docs[0].ref.update({
 				stato: nuovoStatoMezzo,
 				id_parcheggio: Number(parcheggioArrivo),
 				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
 			});
+			// Invia comando MQTT per aggiornare la luce a verde
+			if (!mqttClient || !mqttClient.connected) {
+				await connectMqttClient(uid, req.user.ruolo);
+			}
+			
+			const comando = {
+				action: 'sblocca',
+				mezzoId: rideData.mezzoId,
+				userId: uid,
+				timestamp: new Date().toISOString()
+			};
+			
+			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
 		}
 		
 		// Calcolo saldo post-corsa
@@ -1768,7 +1793,7 @@ app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
 		};
 		
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(req.user.uid);
+			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
 		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
@@ -1805,7 +1830,7 @@ app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
 		};
 		
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(req.user.uid);
+			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
 		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
@@ -1838,7 +1863,7 @@ app.post('/prenota-mezzo', async (req, res) => {
 	
 	try {
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(req.user.uid);
+			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
 		const prenotazione = {

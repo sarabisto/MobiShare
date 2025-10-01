@@ -64,38 +64,6 @@
         "8": "none"
       }
     },
-    "3": {
-      "state": {
-        "on": true,
-        "bri": 254,
-        "hue": 7444,
-        "sat": 254,
-        "xy": [
-          0,
-          0
-        ],
-        "ct": 0,
-        "alert": "none",
-        "effect": "none",
-        "colormode": "hs",
-        "reachable": true
-      },
-      "type": "Extended color light",
-      "name": "Vehicle 3",
-      "modelid": "LCT001",
-      "swversion": "65003148",
-      "uniqueid": "00:17:88:01:00:d4:12:11",
-      "pointsymbol": {
-        "1": "none",
-        "2": "none",
-        "3": "none",
-        "4": "none",
-        "5": "none",
-        "6": "none",
-        "7": "none",
-        "8": "none"
-      }
-    },
     "4": {
       "state": {
         "on": true,
@@ -192,11 +160,11 @@
         "8": "none"
       }
     },
-    "7": {
+    "9": {
       "state": {
         "on": true,
         "bri": 254,
-        "hue": 11444,
+        "hue": 13444,
         "sat": 254,
         "xy": [
           0,
@@ -209,10 +177,42 @@
         "reachable": true
       },
       "type": "Extended color light",
-      "name": "Vehicle 7",
+      "name": "Vehicle 9",
       "modelid": "LCT001",
       "swversion": "65003148",
-      "uniqueid": "00:17:88:01:00:d4:12:15",
+      "uniqueid": "00:17:88:01:00:d4:12:17",
+      "pointsymbol": {
+        "1": "none",
+        "2": "none",
+        "3": "none",
+        "4": "none",
+        "5": "none",
+        "6": "none",
+        "7": "none",
+        "8": "none"
+      }
+    },
+    "10": {
+      "state": {
+        "on": true,
+        "bri": 254,
+        "hue": 14444,
+        "sat": 254,
+        "xy": [
+          0,
+          0
+        ],
+        "ct": 0,
+        "alert": "none",
+        "effect": "none",
+        "colormode": "hs",
+        "reachable": true
+      },
+      "type": "Extended color light",
+      "name": "Vehicle 10",
+      "modelid": "LCT001",
+      "swversion": "65003148",
+      "uniqueid": "00:17:88:01:00:d4:12:18",
       "pointsymbol": {
         "1": "none",
         "2": "none",
