@@ -1,0 +1,91 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: Arial, sans-serif;
+    background: #1a1a1a;
+    color: white;
+    padding: 20px;
+}
+
+.header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.header h1 {
+    color: #4CAF50;
+    margin-bottom: 10px;
+}
+
+.vehicle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.vehicle-card {
+    background: #2d2d2d;
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    border: 2px solid #444;
+    transition: all 0.3s ease;
+}
+
+.vehicle-card.available {
+    border-color: #4CAF50;
+    box-shadow: 0 0 20px rgba(76, 175, 80, 0.3);
+}
+
+.vehicle-card.in-use {
+    border-color: #2196F3;
+    box-shadow: 0 0 20px rgba(33, 150, 243, 0.3);
+}
+
+.vehicle-card.unavailable {
+    border-color: #f44336;
+    box-shadow: 0 0 20px rgba(244, 67, 54, 0.3);
+}
+
+.light-indicator {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    margin: 0 auto 15px;
+    border: 3px solid rgba(255,255,255,0.1);
+    transition: all 0.3s ease;
+}
+
+.light-indicator.on {
+    box-shadow: 0 0 30px currentColor;
+}
+
+.vehicle-id {
+    font-size: 1.2em;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.vehicle-status {
+    font-size: 0.9em;
+    opacity: 0.8;
+    margin-bottom: 10px;
+}
+
+.last-update {
+    font-size: 0.8em;
+    opacity: 0.6;
+}
+
+.stats {
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 1.1em;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 40px;
+    opacity: 0.7;
+}

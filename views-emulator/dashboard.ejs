@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/css/emulator.css">
+    <title><%= title %></title>
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<div class="header">
+    <h1>MobiShare - Emulator</h1>
+    <div class="stats">
+        Veicoli attivi: <span id="vehicle-count">0</span>
+    </div>
+</div>
+
+<div class="vehicle-grid" id="vehicle-grid">
+    <% if (vehicles.length === 0) { %>
+        <div class="empty-state">
+            <h3>⏳ In attesa di veicoli...</h3>
+            <p>I veicoli appariranno qui automaticamente</p>
+        </div>
+    <% } else { %>
+        <% vehicles.forEach(vehicle => { %>
+            <div class="vehicle-card <%= vehicle.stato.toLowerCase().replace(' ', '-') %>">
+                <div class="light-indicator on" style="background: <%= vehicle.luce.color %>"></div>
+                <div class="vehicle-id">Veicolo #<%= vehicle.id %></div>
+                <div class="vehicle-status"><%= vehicle.stato %></div>
+                <div class="last-update">
+                    <%= new Date(vehicle.ultimoAggiornamento).toLocaleTimeString() %>
+                </div>
+            </div>
+        <% }); %>
+    <% } %>
+</div>
+
+<script>
+	const socket = io();
+	const vehicleGrid = document.getElementById('vehicle-grid');
+	const vehicleCount = document.getElementById('vehicle-count');
+
+	socket.on('vehicle-update', (vehicles) => {
+		vehicleCount.textContent = vehicles.length;
+
+		if (vehicles.length === 0) {
+			vehicleGrid.innerHTML = `
+                    <div class="empty-state">
+                        <h3>⏳ In attesa di veicoli...</h3>
+                        <p>I veicoli appariranno qui automaticamente</p>
+                    </div>
+                `;
+			return;
+		}
+
+		vehicleGrid.innerHTML = vehicles.map(vehicle => `
+                <div class="vehicle-card ${vehicle.stato.toLowerCase().replace(' ', '-')}">
+                    <div class="light-indicator on" style="background: ${vehicle.luce.color}"></div>
+                    <div class="vehicle-id">Veicolo #${vehicle.id}</div>
+                    <div class="vehicle-status">${vehicle.stato}</div>
+                    <div class="last-update">
+                        ${new Date(vehicle.ultimoAggiornamento).toLocaleTimeString()}
+                    </div>
+                </div>
+            `).join('');
+	});
+
+</script>
+</body>
+</html>
