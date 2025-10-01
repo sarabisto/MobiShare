@@ -699,65 +699,6 @@ app.get('/api/mqtt-token', async (req, res) => {
 	}
 });
 
-app.get('/controllo-luci', requireGestore, async (req, res) => {
-	try {
-		await connectMqttClient(uid, req.user.ruolo);
-		
-		res.render('controllo-luci', {
-			title: 'Controllo Luci',
-			currentPage: 'controllo-luci',
-			statoLuce1: 'sconosciuto',
-			statoLuce2: 'sconosciuto',
-			success: req.session.success,
-			error: req.session.error
-		});
-		
-		delete req.session.success;
-		delete req.session.error;
-	} catch (error) {
-		console.error('Errore connessione MQTT:', error);
-		req.session.error = 'Errore di connessione al sistema di controllo';
-		res.redirect('/');
-	}
-});
-
-app.post('/controllo-luci', requireGestore, async (req, res) => {
-	const { luceId, azione } = req.body;
-	
-	if (!luceId || !azione) {
-		req.session.error = 'Parametri mancanti';
-		return res.redirect('/controllo-luci');
-	}
-	
-	try {
-		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(uid, req.user.ruolo);
-		}
-		
-		const messaggio = {
-			luceId: parseInt(luceId),
-			stato: azione === 'accendi',
-			userId: req.user.uid,
-			timestamp: new Date().toISOString()
-		};
-		
-		mqttClient.publish('mobishare/luci', JSON.stringify(messaggio), { qos: 1 }, (err) => {
-			if (err) {
-				console.error('Errore nella pubblicazione:', err);
-				req.session.error = 'Errore nell\'invio del comando';
-				return res.redirect('/controllo-luci');
-			}
-			
-			console.log(`Comando luce inviato da ${req.user.uid}:`, messaggio);
-			req.session.success = `Comando inviato: Luce ${luceId} ${azione === 'accendi' ? 'accesa' : 'spenta'}`;
-			return res.redirect('/controllo-luci');
-		});
-	} catch (error) {
-		console.error('Errore nel controllo luci:', error);
-		req.session.error = 'Errore nel controllo delle luci: ' + error.message;
-		return res.redirect('/controllo-luci');
-	}
-});
 
 app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
 	try {

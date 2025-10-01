@@ -148,7 +148,7 @@ aedes.authorizePublish = (client, packet, callback) => {
 		return callback(null);
 	}
 	
-	if (['mobishare/test', 'mobishare/luci', 'mobishare/mezzi/comando'].includes(topic)) {
+	if (['mobishare/test', 'mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null);
 		}
@@ -179,7 +179,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 	}
 	
 	// Solo gestori possono sottoscrivere a questi topic
-	if (['mobishare/mezzi/comando', 'mobishare/luci'].includes(topic)) {
+	if (['mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null, sub);
 		}
@@ -202,26 +202,6 @@ aedes.on('publish', async (packet, client) => {
 			console.log('🎯 Dashboard richiede stato iniziale');
 			await sendInitialStateToDashboard();
 			return;
-		}
-		
-		// Gestione comandi luci (solo se Hue Emulator è disponibile)
-		if (topic === 'mobishare/luci' && HUE_USERNAME) {
-			try {
-				const { luceId, stato } = JSON.parse(message);
-				
-				if (typeof luceId !== 'number' || typeof stato !== 'boolean') {
-					throw new Error('Formato payload non valido');
-				}
-				
-				const res = await axios.put(
-					`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${luceId}/state`,
-					{ on: stato }
-				);
-				
-				console.log(`💡 Luce ${luceId} aggiornata:`, res.data);
-			} catch (err) {
-				console.error('Errore comando luce:', err.message);
-			}
 		}
 		
 		if (topic === 'mobishare/mezzi/comando') {
