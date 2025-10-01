@@ -1400,30 +1400,6 @@ app.post('/termina-corsa', async (req, res) => {
 			endTime: admin.firestore.FieldValue.serverTimestamp(),
 			status: 'in_riepilogo'
 		});
-		/*
-		const mezzoSnap = await admin.firestore()
-			.collection('mezzi')
-			.where('id', '==', rideData.mezzoId)
-			.limit(1)
-			.get();
-		
-		if (!mezzoSnap.empty) {
-			await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
-			
-			// Invia comando MQTT per aggiornare la luce a verde
-			if (!mqttClient || !mqttClient.connected) {
-				await connectMqttClient(uid, req.user.ruolo);
-			}
-			
-			const comando = {
-				action: 'sblocca',
-				mezzoId: rideData.mezzoId,
-				userId: uid,
-				timestamp: new Date().toISOString()
-			};
-			
-			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
-		}*/
 		
 		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
 		
@@ -1658,7 +1634,8 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		
 		if (saldoPostCorsa < 0) {
 			await userRef.update({
-				stato_profilo: 'sospeso'
+				stato_profilo: 'sospeso',
+				numeroSospensioni: admin.firestore.FieldValue.increment(1)
 			});
 		}
 		
@@ -1793,7 +1770,7 @@ app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
 		};
 		
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(uid, req.user.ruolo);
+			await connectMqttClient(req.user.uid);
 		}
 		
 		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
@@ -1830,7 +1807,7 @@ app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
 		};
 		
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(uid, req.user.ruolo);
+			await connectMqttClient(req.user.uid);
 		}
 		
 		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
@@ -1863,7 +1840,7 @@ app.post('/prenota-mezzo', async (req, res) => {
 	
 	try {
 		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(uid, req.user.ruolo);
+			await connectMqttClient(req.user.uid);
 		}
 		
 		const prenotazione = {
