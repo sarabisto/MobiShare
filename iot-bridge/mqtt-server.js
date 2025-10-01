@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 const fs = require('fs');
 const path = require('path');
 const { verifyMqttAuth } = require('./mqtt-auth');
-const { getVehicleCount, getElectricVehicles, updateVehicleStatus } = require('./firestore-utils');
+const { getVehicleCount, getElectricVehicles, updateVehicleStatus, initializeHueLights } = require('./firestore-utils');
 
 dotenv.config();
 try {
@@ -33,11 +33,19 @@ const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
 function setupFirestoreSync() {
+	let ignoreNextUpdate = false;
+	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
 			snapshot.docChanges().forEach((change) => {
 				if (change.type === 'modified') {
 					const mezzo = change.doc.data();
+					
+					if (ignoreNextUpdate) {
+						ignoreNextUpdate = false;
+						return;
+					}
+					
 					console.log(`Stato mezzo ${mezzo.id} cambiato: ${mezzo.stato}`);
 					updateMezzoLight(mezzo.id, mezzo.stato);
 				}
@@ -45,6 +53,10 @@ function setupFirestoreSync() {
 		});
 	
 	console.log('Firestore sync attivato per sincronizzazione luci');
+	
+	global.ignoreNextFirestoreUpdate = () => {
+		ignoreNextUpdate = true;
+	};
 }
 
 async function registerHueUser() {
@@ -467,6 +479,8 @@ async function startMqttServer() {
 	
 	const vehicleCount = await getVehicleCount();
 	generateHueLightsJSON(vehicleCount);
+	setupFirestoreSync();
+	global.aedesInstance = aedes;
 	
 	setTimeout(async () => {
 		console.log('Inizializzazione luci mezzi...');

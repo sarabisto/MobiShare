@@ -2,6 +2,10 @@ const admin = require('firebase-admin');
 
 async function updateVehicleStatus(mezzoId, status) {
 	try {
+		if (global.ignoreNextFirestoreUpdate) {
+			global.ignoreNextFirestoreUpdate();
+		}
+		
 		const mezziSnap = await admin.firestore()
 			.collection('mezzi')
 			.where('id', '==', Number(mezzoId))
@@ -36,12 +40,6 @@ async function updateVehicleStatus(mezzoId, status) {
 		return false;
 	}
 }
-
-module.exports = {
-	getVehicleCount,
-	getElectricVehicles,
-	updateVehicleStatus
-};
 
 async function getVehicleCount() {
 	try {
