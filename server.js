@@ -879,7 +879,7 @@ app.get('/compiti-tecnici', async (req, res) => {
 	}
 });
 
-app.get('/stato-parcheggio', async (req, res) => {
+app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 	try {
 		// Recupera mezzi
 		const mezzi = await getCollectionData('mezzi');
@@ -1335,8 +1335,21 @@ app.post('/avvia-corsa', async (req, res) => {
 			createdAt: admin.firestore.FieldValue.serverTimestamp()
 		});
 		
-		// Aggiorna stato mezzo
-		await mezzoDoc.ref.update({ stato: 'Non disponibile' });
+		// Aggiorna stato mezzo a "In uso" e aggiorna luce
+		await mezzoDoc.ref.update({ stato: 'In uso' });
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(uid);
+		}
+		
+		const comando = {
+			action: 'in_uso',
+			mezzoId: Number(mezzoId),
+			userId: uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
 		
 		// Redirect alla pagina corsa-attiva invece di usare la modal
 		res.redirect('/corsa-attiva');
@@ -1370,11 +1383,36 @@ app.post('/termina-corsa', async (req, res) => {
 		}
 		
 		const rideDoc = rideSnap.docs[0];
+		const rideData = rideDoc.data();
 		
 		await rideDoc.ref.update({
 			endTime: admin.firestore.FieldValue.serverTimestamp(),
 			status: 'in_riepilogo'
 		});
+		
+		const mezzoSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', rideData.mezzoId)
+			.limit(1)
+			.get();
+		
+		if (!mezzoSnap.empty) {
+			await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
+			
+			// Invia comando MQTT per aggiornare la luce a verde
+			if (!mqttClient || !mqttClient.connected) {
+				await connectMqttClient(uid);
+			}
+			
+			const comando = {
+				action: 'sblocca',
+				mezzoId: rideData.mezzoId,
+				userId: uid,
+				timestamp: new Date().toISOString()
+			};
+			
+			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
+		}
 		
 		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
 		

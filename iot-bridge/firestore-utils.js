@@ -61,8 +61,25 @@ async function getElectricVehicles() {
 	}
 }
 
+async function initializeHueLights() {
+	try {
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const mezzi = mezziSnap.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+		
+		console.log(`Inizializzate luci per ${mezzi.length} mezzi`);
+		return mezzi.length;
+	} catch (error) {
+		console.error('Errore inizializzazione luci:', error);
+		return 0;
+	}
+}
+
 module.exports = {
-	updateVehicleStatus,
 	getVehicleCount,
-	getElectricVehicles
+	getElectricVehicles,
+	updateVehicleStatus,
+	initializeHueLights
 };
