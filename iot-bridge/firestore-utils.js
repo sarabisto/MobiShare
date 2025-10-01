@@ -1,31 +1,38 @@
 const admin = require('firebase-admin');
 
-/*async function updateVehicleStatus(vehicleId, statusData) {
+async function updateVehicleStatus(mezzoId, status) {
 	try {
-		const updateData = {
-			...statusData,
-			lastUpdated: admin.firestore.FieldValue.serverTimestamp()
-		};
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzoId))
+			.limit(1)
+			.get();
 		
-		await admin.firestore().collection('vehicles')
-		.doc(vehicleId)
-		.update({
-			status: updateData
-		});
-		
-		console.log(`Vehicle ${vehicleId} status updated`);
-		return true;
+		if (!mezziSnap.empty) {
+			await mezziSnap.docs[0].ref.update({
+				stato: status,
+				ultimoAggiornamento: admin.firestore.FieldValue.serverTimestamp()
+			});
+			return true;
+		}
+		return false;
 	} catch (error) {
-		console.error(`Error updating vehicle ${vehicleId} status:`, error);
+		console.error(`Errore aggiornamento mezzo ${mezzoId}:`, error);
 		return false;
 	}
-}*/
+}
+
+module.exports = {
+	getVehicleCount,
+	getElectricVehicles,
+	updateVehicleStatus
+};
 
 async function getVehicleCount() {
 	try {
 		const snapshot = await admin.firestore().collection('mezzi').get();
-		console.log('numeroveicoli',snapshot.size);
-		return snapshot.size; // numero di veicoli
+		console.log('numero veicoli:', snapshot.size);
+		return snapshot.size;
 	} catch (err) {
 		console.error('Errore nel recupero dei veicoli:', err);
 		return 0;
@@ -42,7 +49,8 @@ async function getElectricVehicles() {
 			vehicles.push({
 				id: doc.id,
 				isElettrico: data.isElettrico || false,
-				batteria: data.batteria ?? 0
+				batteria: data.batteria ?? 0,
+				stato: data.stato || 'Disponibile'
 			});
 		});
 		
@@ -54,7 +62,7 @@ async function getElectricVehicles() {
 }
 
 module.exports = {
-	/*updateVehicleStatus,*/
+	updateVehicleStatus,
 	getVehicleCount,
 	getElectricVehicles
 };
