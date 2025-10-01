@@ -865,8 +865,6 @@ app.get('/stato-batteria-mezzi', async (req, res) => {
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
 		const mezziData = mezziSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-		// Contatori per numerazione leggibile
-		const counters = {};
 		const mezzi = mezziData.map(m => {
 		const tipo = m.tipo || 'Mezzo';
 		const id = m.id;
