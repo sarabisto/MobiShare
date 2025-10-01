@@ -1421,7 +1421,7 @@ app.get('/riepilogo-corsa', async (req, res) => {
 		let mezzoNormalizzato = rideData.mezzoTipo;
 		if (mezzoNormalizzato.toLowerCase() === 'bici') mezzoNormalizzato = 'Bicicletta';
 		else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') mezzoNormalizzato = 'Bicicletta elettrica';
-		else if (mezzoNormalizzato.toLowerCase() === 'monopattino') mezzoNormalizzato = 'Monopattino';
+		else if (mezzoNormalizzato.toLowerCase() === 'monopattino elettrico') mezzoNormalizzato = 'Monopattino elettrico';
 		
 		const tariffeSnap = await admin.firestore()
 			.collection('tariffe')
@@ -1432,8 +1432,14 @@ app.get('/riepilogo-corsa', async (req, res) => {
 		let costo = 0;
 		
 		if (!tariffeSnap.empty) {
+			const primaMezzora = 30;
 			const tariffa = tariffeSnap.docs[0].data();
-			costo = parseFloat((tariffa.costoFisso + durataMinuti * tariffa.costoMinuto).toFixed(2));
+			if(durataMinuti <= primaMezzora) {
+				costo = parseFloat(tariffa.costoFisso+tariffa.mezzora);
+			} else{
+				const minutiExtra = durataMinuti - primaMezzora;
+				costo = parseFloat((tariffa.mezzora + tariffa.costoFisso + minutiExtra * tariffa.costoMinuto).toFixed(2));
+			}
 			
 			await rideDoc.ref.update({
 				costo: costo,
