@@ -1389,31 +1389,7 @@ app.post('/termina-corsa', async (req, res) => {
 			endTime: admin.firestore.FieldValue.serverTimestamp(),
 			status: 'in_riepilogo'
 		});
-		
-		const mezzoSnap = await admin.firestore()
-			.collection('mezzi')
-			.where('id', '==', rideData.mezzoId)
-			.limit(1)
-			.get();
-		
-		if (!mezzoSnap.empty) {
-			await mezzoSnap.docs[0].ref.update({ stato: 'Disponibile' });
-			
-			// Invia comando MQTT per aggiornare la luce a verde
-			if (!mqttClient || !mqttClient.connected) {
-				await connectMqttClient(uid);
-			}
-			
-			const comando = {
-				action: 'sblocca',
-				mezzoId: rideData.mezzoId,
-				userId: uid,
-				timestamp: new Date().toISOString()
-			};
-			
-			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
-		}
-		
+				
 		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
 		
 	} catch (err) {
@@ -1616,6 +1592,20 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 				id_parcheggio: Number(parcheggioArrivo),
 				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
 			});
+
+			// Invia comando MQTT per aggiornare la luce a verde
+			if (!mqttClient || !mqttClient.connected) {
+				await connectMqttClient(uid);
+			}
+			
+			const comando = {
+				action: 'sblocca',
+				mezzoId: rideData.mezzoId,
+				userId: uid,
+				timestamp: new Date().toISOString()
+			};
+			
+			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
 		}
 		
 		// Calcolo saldo post-corsa
@@ -1633,7 +1623,8 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		
 		if (saldoPostCorsa < 0) {
 			await userRef.update({
-				stato_profilo: 'sospeso'
+				stato_profilo: 'sospeso',
+				numeroSospensioni: admin.firestore.FieldValue.increment(1)
 			});
 		}
 		
