@@ -61,13 +61,14 @@ mqttClient.on('message', (topic, message) => {
 });
 
 async function updateVehicleState(data) {
-	const { mezzoId, stato } = data;
+	const { mezzoId, stato, batteria } = data;
 	
 	if (!vehicles.has(mezzoId)) {
 		console.log(`➕ Nuovo veicolo rilevato: ${mezzoId}`);
 		vehicles.set(mezzoId, {
 			id: mezzoId,
 			stato: 'sconosciuto',
+			batteria: batteria !== undefined ? batteria : null,
 			luce: { on: false, color: '#000000' },
 			ultimoAggiornamento: new Date()
 		});
@@ -76,6 +77,7 @@ async function updateVehicleState(data) {
 	const vehicle = vehicles.get(mezzoId);
 	const oldState = vehicle.stato;
 	vehicle.stato = stato;
+	vehicle.batteria = batteria !== undefined ? batteria : vehicle.batteria;
 	vehicle.ultimoAggiornamento = new Date();
 	
 	updateVehicleLight(mezzoId, stato);
