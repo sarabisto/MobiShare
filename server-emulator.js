@@ -131,6 +131,48 @@ app.get('/', (req, res) => {
 	});
 });
 
+app.post('/mezzo/:id/blocca', (req, res) => {
+    const mezzoId = req.params.id;
+    const vehicle = vehicles.get(mezzoId);
+
+    if (!vehicle) {
+        return res.status(404).send('Mezzo non trovato');
+    }
+    if (vehicle.stato !== 'Disponibile') {
+        return res.status(400).send('Il mezzo non è nello stato Disponibile');
+    }
+
+    // Pubblica comando blocco su MQTT
+    const comando = {
+        action: 'blocca',
+        mezzoId: mezzoId,
+        timestamp: new Date().toISOString()
+    };
+    mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
+    return res.send('Comando blocco inviato');
+});
+
+app.post('/mezzo/:id/sblocca', (req, res) => {
+    const mezzoId = req.params.id;
+    const vehicle = vehicles.get(mezzoId);
+
+    if (!vehicle) {
+        return res.status(404).send('Mezzo non trovato');
+    }
+    if (vehicle.stato !== 'Non disponibile') {
+        return res.status(400).send('Il mezzo non è nello stato Non disponibile');
+    }
+
+    // Pubblica comando sblocco su MQTT
+    const comando = {
+        action: 'sblocca',
+        mezzoId: mezzoId,
+        timestamp: new Date().toISOString()
+    };
+    mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
+    return res.send('Comando sblocco inviato');
+});
+
 io.on('connection', (socket) => {
 	console.log('🌐 Client web connesso');
 	
