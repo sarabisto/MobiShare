@@ -97,7 +97,6 @@ async function verificaPrenotazione(userId, mezzoId) {
 		const mezzo = mezziSnap.docs[0].data();
 		if (mezzo.stato !== 'Disponibile') return false;
 		
-		// Verifica batteria per mezzi elettrici
 		if (mezzo.isElettrico && (mezzo.batteria || 0) < 10) {
 			return false;
 		}
@@ -111,8 +110,6 @@ async function verificaPrenotazione(userId, mezzoId) {
 
 
 module.exports = {
-	getVehicleCount,
-	getElectricVehicles,
 	updateVehicleStatus,
 	verificaPrenotazione
 };
