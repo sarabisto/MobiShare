@@ -32,13 +32,13 @@ body {
 
 .stats {
     text-align: center;
-    margin-bottom: 30px;
+    margin-bottom: 20px;
     font-size: 1.1em;
 }
 
 .vehicle-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 20px;
     max-width: 1200px;
     margin: 0 auto;
@@ -190,4 +190,27 @@ body {
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
+}
+.filter-buttons {
+    text-align: center;
+    margin: 15px 0;
+}
+
+.filter-btn {
+    background-color: #eee;
+    border: none;
+    padding: 8px 16px;
+    margin: 0 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.filter-btn:hover {
+    background-color: #ddd;
+}
+
+.filter-btn.active {
+    background-color: #007bff;
+    color: white;
 }
