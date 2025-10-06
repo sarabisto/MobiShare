@@ -1,4 +1,5 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
+
 body {
     font-family: Arial, sans-serif;
     background: #1a1a1a;
@@ -14,6 +15,12 @@ body {
 .header h1 {
     color: #4CAF50;
     margin-bottom: 10px;
+}
+
+.stats {
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 1.1em;
 }
 
 .vehicle-grid {
@@ -78,14 +85,44 @@ body {
     opacity: 0.6;
 }
 
-.stats {
-    text-align: center;
-    margin-bottom: 30px;
-    font-size: 1.1em;
-}
-
 .empty-state {
     text-align: center;
     padding: 40px;
     opacity: 0.7;
+}
+
+/* ===== Batteria ===== */
+
+.battery-section {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.battery-label {
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
+.battery-indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.12);
+    box-shadow: 0 0 12px currentColor;
+}
+
+/* Colori stato batteria */
+.battery-green  { background: #4CAF50; color: #4CAF50; }
+.battery-yellow { background: #FFC107; color: #FFC107; }
+.battery-red    { background: #F44336; color: #F44336; }
+
+/* Mezzo non elettrico */
+.battery-gray   { background: #9E9E9E; color: #9E9E9E; box-shadow: none; opacity: 0.7; }
+
+.battery-value {
+    font-size: 0.85em;
+    opacity: 0.85;
 }
