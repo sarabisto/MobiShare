@@ -19,7 +19,7 @@ body{
 .page-title{
   font-family: 'Itim', cursive;
   font-size: 2rem;
-  color: #198754; /* verde bootstrap */
+  color: #198754;
 }
 
 .card{
@@ -79,22 +79,18 @@ body{
   color: #111827;
 }
 
-/* Alerts */
 .alert{
   border-radius: 12px;
 }
 
-/* Inputs */
 .form-control, .form-select{
   border-radius: 12px;
 }
 
-/* Buttons */
 .btn{
   border-radius: 12px;
 }
 
-/* Small screens */
 @media (max-width: 576px){
   .battery-progress{ width: 120px; }
   .page-title{ font-size: 1.6rem; }

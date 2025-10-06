@@ -18,6 +18,7 @@ dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 3000;
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 // Load service account for Firebase Admin SDK
 const serviceAccount = require('./serviceAccountKey.json');
@@ -321,7 +322,8 @@ app.get('/gestione-credito', async (req, res) => {
 		dbRicariche = await dbRicariche;
 		const listaRicariche = dbRicariche.docs.map(doc => ({
 			data: doc.data().data.toDate().toLocaleString('it-IT'),
-			importo: doc.data().importo
+			importo: doc.data().importo,
+			metodo: doc.data().metodo || 'Ricarica'
 		}));
 		
 		res.render('gestione-credito', {
@@ -329,7 +331,9 @@ app.get('/gestione-credito', async (req, res) => {
 			currentPage: null,
 			ricariche: listaRicariche,
 			need: req.query.need || null,
-			returnTo: req.query.return || null
+			returnTo: req.query.return || null,
+			stripeAmount: null,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 		});
 	} catch (error) {
 		console.error('Errore nel recupero del saldo utente:', error);
@@ -349,35 +353,25 @@ app.post('/gestione-credito', async (req, res) => {
 			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
 		}
 		
-		const userRef = admin.firestore().collection('users').doc(req.user.uid);
-		await userRef.update({ saldo: admin.firestore.FieldValue.increment(totaleRicarica) });
+		let dbRicariche = await admin.firestore().collection('ricariche')
+			.where('userId','==', req.user.uid)
+			.orderBy('data', 'desc')
+			.get();
 		
-		await admin.firestore().collection('ricariche').add({
-			userId: req.user.uid,
-			importo: totaleRicarica,
-			data: admin.firestore.FieldValue.serverTimestamp()
-		});
-		
-		req.user.saldo = (req.user.saldo || 0) + totaleRicarica;
-		
-		if (returnTo) {
-			return res.redirect(returnTo);
-		}
-		
-		let storicoRicariche = await admin.firestore().collection('ricariche')
-			.where('userId', '==', req.user.uid)
-			.orderBy('data', 'desc').get();
-		
-		const ricariche = storicoRicariche.docs.map(doc => ({
+		const listaRicariche = dbRicariche.docs.map(doc => ({
 			data: doc.data().data.toDate().toLocaleString('it-IT'),
-			importo: doc.data().importo
+			importo: doc.data().importo,
+			metodo: doc.data().metodo || 'Ricarica'
 		}));
 		
-		return res.render('gestione-credito', {
+		res.render('gestione-credito', {
 			title: 'Gestione Credito',
 			currentPage: null,
-			ricariche,
-			success: 'Ricarica effettuata con successo'
+			ricariche: listaRicariche,
+			need: req.query.need || null,
+			returnTo: returnTo,
+			stripeAmount: totaleRicarica,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 		});
 		
 	} catch (error) {
@@ -387,6 +381,41 @@ app.post('/gestione-credito', async (req, res) => {
 	}
 });
 
+// endpoint pagamento Stripe
+app.post('/conferma-ricarica-stripe', async (req, res) => {
+	if (!req.user) return res.status(401).json({ error: 'Utente non autenticato' });
+	
+	try {
+		const { amount, paymentIntentId } = req.body;
+		const totaleRicarica = Number(amount);
+		
+		const userRef = admin.firestore().collection('users').doc(req.user.uid);
+		await userRef.update({
+			saldo: admin.firestore.FieldValue.increment(totaleRicarica)
+		});
+		
+		await admin.firestore().collection('ricariche').add({
+			userId: req.user.uid,
+			importo: totaleRicarica,
+			data: admin.firestore.FieldValue.serverTimestamp(),
+			metodo: 'Stripe',
+			paymentIntentId: paymentIntentId,
+			status: 'completed'
+		});
+		
+		req.user.saldo = (req.user.saldo || 0) + totaleRicarica;
+		
+		res.json({
+			success: true,
+			message: 'Ricarica effettuata con successo!',
+			newBalance: req.user.saldo
+		});
+		
+	} catch (error) {
+		console.error('Errore conferma ricarica Stripe:', error);
+		res.status(500).json({ error: 'Errore durante la conferma della ricarica' });
+	}
+});
 
 app.get('/profile', (req, res) => {
 	if (!req.user) {
@@ -1875,6 +1904,37 @@ app.post('/prenota-mezzo', async (req, res) => {
 	} catch (error) {
 		console.error('Errore prenotazione:', error);
 		res.status(500).json({ error: 'Errore nella prenotazione' });
+	}
+});
+
+app.post('/create-payment-intent', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	try {
+		const { amount } = req.body;
+		
+		// centesimi (Stripe lavora con la valuta più piccola)
+		const amountInCents = Math.round(amount * 100);
+		
+		const paymentIntent = await stripe.paymentIntents.create({
+			amount: amountInCents,
+			currency: 'eur',
+			metadata: {
+				userId: req.user.uid,
+				email: req.user.email
+			},
+			payment_method_types: ['card'],
+		});
+		
+		res.json({
+			clientSecret: paymentIntent.client_secret,
+			paymentIntentId: paymentIntent.id
+		});
+	} catch (error) {
+		console.error('Errore creazione Payment Intent:', error);
+		res.status(500).json({ error: 'Errore nella creazione del pagamento' });
 	}
 });
 
