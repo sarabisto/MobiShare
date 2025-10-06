@@ -24,11 +24,47 @@
         font-weight: bold;
         text-align: center;
     }
+    .timer-warning {
+        background: linear-gradient(135deg, #fff3cd, #ffeaa7);
+        border-left: 4px solid #ffc107;
+    }
+    .timer-danger {
+        background: linear-gradient(135deg, #f8d7da, #f5c6cb);
+        border-left: 4px solid #dc3545;
+    }
+    .stripe-element {
+        padding: 12px;
+        border: 1px solid #ced4da;
+        border-radius: 4px;
+        background: white;
+    }
 </style>
 
 <main class="container mt-4 mb-5">
     <div class="row justify-content-center">
         <div class="col-lg-8">
+            <!-- Timer di Scadenza -->
+            <% if (ride.minutiRimanenti > 0 && ride.importoRimanente > 0) { %>
+                <div class="alert timer-warning mb-4" id="timerAlert">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="alert-heading mb-1"><i class="fas fa-clock me-2"></i>Tempo rimanente per il pagamento</h5>
+                            <p class="mb-0" id="timerText"><%= ride.minutiRimanenti %> minuti rimanenti</p>
+                        </div>
+                        <div class="text-end">
+                            <h4 class="text-danger mb-0" id="importoRimanenteDisplay">€ <%= ride.importoRimanente.toFixed(2) %></h4>
+                            <small class="text-muted">Importo da pagare</small>
+                        </div>
+                    </div>
+                    <div class="progress mt-2" style="height: 8px;">
+                        <div id="timerProgress"
+                             class="progress-bar <%= ride.minutiRimanenti > 15 ? 'bg-warning' : 'bg-danger' %>"
+                             style="width: <%= (ride.minutiRimanenti / 60) * 100 %>%">
+                        </div>
+                    </div>
+                </div>
+            <% } %>
+
             <div class="card ride-detail-card mb-4">
                 <div class="card-header">
                     <h2 class="h5 mb-0 page-title">Riepilogo Corsa</h2>
@@ -41,40 +77,32 @@
                         var _costo = Number(ride.costo || 0);
                         var _saldo = Number((user && user.saldo) || 0);
                         var saldoPost = Number((_saldo - _costo).toFixed(2));
-
-                        // CALCOLA IL DEBITO SEMPRE (anche se è 0 quando saldoPost >= 0)
                         var debito = saldoPost < 0 ? Math.abs(saldoPost) : 0;
                         var importoMaxRicarica = debito > 0 ? debito : 0;
-
                         var mezzoStr = (ride.mezzoTipo || '').toLowerCase();
-                        var isElettrico = mezzoStr.indexOf('elettric') !== -1;
-
                         var puntiUtente = Number((user && user.puntiFedelta) || 0);
-                        var puntiGuadagnati = isElettrico ? 0 : Number((1 + (_costo / 10)).toFixed(2));
+                        var puntiGuadagnati = isMezzoElettrico ? 0 : Number((1 + (_costo / 10)).toFixed(2));
                         var puntiTotali = Number((puntiUtente + puntiGuadagnati).toFixed(2));
                         %>
 
                         <div class="mb-3">
-                            <label for="parcheggioArrivo" class="form-label">Parcheggio di arrivo</label>
+                            <label for="parcheggioArrivo" class="form-label fw-bold">Parcheggio di arrivo</label>
                             <select id="parcheggioArrivoSelect" name="parcheggioArrivo" class="form-select" required>
                                 <option value="">Seleziona un parcheggio...</option>
                                 <% parcheggi.forEach(function(p){ %>
-                                    <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId === p.id ? 'selected' : '') %>><%= p.nome %> – <%= p.via %></option>
+                                    <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId === p.id ? 'selected' : '') %>>
+                                        <%= p.nome %> – <%= p.via %>
+                                    </option>
                                 <% }) %>
                             </select>
                         </div>
 
-                        <%if (isElettrico && typeof ride.batteria === 'number') { %>
+                        <% if (isMezzoElettrico) { %>
                             <div class="mb-4">
-                                <h3 class="h6 section-title">Stato Batteria</h3>
+                                <h3 class="h6 section-title fw-bold">Stato Batteria</h3>
                                 <div class="progress" style="height: 25px;">
-                                    <div
-                                            class="progress-bar <%= ride.batteria > 70 ? 'bg-success' : (ride.batteria > 30 ? 'bg-warning' : 'bg-danger') %>"
-                                            role="progressbar"
-                                            style="width: <%= ride.batteria %>%"
-                                            aria-valuenow="<%= ride.batteria %>"
-                                            aria-valuemin="0"
-                                            aria-valuemax="100">
+                                    <div class="progress-bar <%= ride.batteria > 70 ? 'bg-success' : (ride.batteria > 30 ? 'bg-warning' : 'bg-danger') %>"
+                                         role="progressbar" style="width: <%= ride.batteria %>%" aria-valuenow="<%= ride.batteria %>" aria-valuemin="0" aria-valuemax="100">
                                         <%= ride.batteria %>%
                                     </div>
                                 </div>
@@ -83,49 +111,44 @@
                         <% } %>
 
                         <div class="mb-3">
-                            <label class="form-label">Danni tecnici riscontrati</label>
+                            <label class="form-label fw-bold">Danni tecnici riscontrati</label>
 
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1"
-                                        <%= (Array.isArray(ride.danni) && ride.danni.includes('Ruota danneggiata')) ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Ruota danneggiata" id="danno1">
                                 <label class="form-check-label" for="danno1">Ruota danneggiata</label>
                             </div>
 
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2"
-                                        <%= (Array.isArray(ride.danni) && ride.danni.includes('Freni non funzionanti')) ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Freni non funzionanti" id="danno2">
                                 <label class="form-check-label" for="danno2">Freni non funzionanti</label>
                             </div>
 
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3"
-                                        <%= (Array.isArray(ride.danni) && ride.danni.includes('Batteria scarica')) ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" name="danni" value="Batteria scarica" id="danno3">
                                 <label class="form-check-label" for="danno3">Batteria scarica</label>
                             </div>
 
                             <div class="form-check mt-2">
-                                <input class="form-check-input" type="checkbox" id="dannoAltroToggle" <%= ride.dannoAltro ? 'checked' : '' %>>
+                                <input class="form-check-input" type="checkbox" id="dannoAltroToggle">
                                 <label class="form-check-label" for="dannoAltroToggle">Altro...</label>
                             </div>
-                            <input
-                                    type="text"
-                                    class="form-control mt-2"
-                                    id="dannoAltroInput"
-                                    name="dannoAltro"
-                                    placeholder="Specifica altro danno..."
-                                    style="<%= ride.dannoAltro ? '' : 'display:none;' %>"
-                                    value="<%= ride.dannoAltro || '' %>">
+                            <input type="text"
+                                   class="form-control mt-2"
+                                   id="dannoAltroInput"
+                                   name="dannoAltro"
+                                   placeholder="Specifica altro danno..."
+                                   style="display:none;">
                         </div>
 
                         <div class="mb-3">
-                            <label for="feedback" class="form-label">Feedback sul servizio</label>
-                            <textarea name="feedback" class="form-control" rows="3"><%= ride.feedback || '' %></textarea>
+                            <label for="feedback" class="form-label fw-bold">Feedback sul servizio</label>
+                            <textarea name="feedback" class="form-control" rows="3" placeholder="Condividi la tua esperienza..."></textarea>
                         </div>
 
                         <hr>
 
                         <div class="mb-4">
-                            <h3 class="h6 section-title">Informazioni Generali</h3>
+                            <h3 class="h6 section-title fw-bold">Informazioni Corsa</h3>
                             <div class="row">
                                 <div class="col-md-6">
                                     <p><strong>Mezzo:</strong> <%= ride.mezzoTipo %> #<%= ride.mezzoId %></p>
@@ -134,25 +157,29 @@
                                 </div>
                                 <div class="col-md-6">
                                     <p><strong>Durata:</strong> <%= ride.durataMinuti %> minuti</p>
-                                    <p><strong>Arrivo:</strong> <span id="infoParcheggioArrivo"><%= ride.parcheggioArrivo %></span></p>
+                                    <p><strong>Arrivo:</strong> <span id="infoParcheggioArrivo">-</span></p>
                                     <p><strong>Ora fine:</strong> <%= ride.endTime %></p>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="mb-4 p-3 rounded" style="background-color: <%= isElettrico ? '#fff3cd' : '#e8f5e8' %>;">
+                        <div class="mb-4 p-3 rounded" style="background-color: <%= isMezzoElettrico ? '#fff3cd' : '#e8f5e8' %>;">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <h3 class="h6 mb-1"><%= isElettrico ? 'Punti mobilità che avresti potuto guadagnare:' : 'Punti mobilità guadagnati' %></h3>
-                                    <p class="mb-0 text-muted"><%= isElettrico ? 'Utilizzando mezzi assistiti non guadagnerai punti mobilità!' : '' %></p>
+                                    <h3 class="h6 mb-1 fw-bold">
+                                        <%= isMezzoElettrico ? 'Punti mobilità che avresti potuto guadagnare:' : 'Punti mobilità guadagnati' %>
+                                    </h3>
+                                    <p class="mb-0 text-muted small">
+                                        <%= isMezzoElettrico ? 'Utilizzando mezzi assistiti non guadagnerai punti mobilità!' : 'Hai guadagnato punti per questa corsa!' %>
+                                    </p>
                                 </div>
                                 <div class="text-end">
-                                    <% if (isElettrico) { %>
-                                        <h3 class="h4 text-primary mb-0"><%=possibileGuadagno.toFixed(2)%></h3>
-                                        <p class="mb-0 small">Totale: <%= puntiTotali.toFixed(2) %></p>
+                                    <% if (isMezzoElettrico) { %>
+                                        <h3 class="h4 text-primary mb-0"><%= possibileGuadagno.toFixed(2) %></h3>
+                                        <p class="mb-0 small">Totale punti: <%= puntiTotali.toFixed(2) %></p>
                                     <% } else { %>
-                                        <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati.toFixed(2) %> punti</h3>
-                                        <p class="mb-0 small">Totale: <%= puntiTotali.toFixed(2) %></p>
+                                        <h3 class="h4 text-success mb-0">+<%= puntiGuadagnati.toFixed(2) %></h3>
+                                        <p class="mb-0 small">Totale punti: <%= puntiTotali.toFixed(2) %></p>
                                     <% } %>
                                 </div>
                             </div>
@@ -161,38 +188,36 @@
                         <div class="mb-4 p-3 bg-light rounded">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <h3 class="h6 mb-1">Costo Corsa</h3>
-                                    <p class="mb-0 text-muted">Costo calcolato</p>
+                                    <h3 class="h6 mb-1 fw-bold">Costo Corsa</h3>
+                                    <p class="mb-0 text-muted small">Costo calcolato per <%= ride.durataMinuti %> minuti</p>
                                 </div>
                                 <div class="text-end">
-                                    <h3 class="h4 text-primary mb-0">&euro; <%= _costo.toFixed(2) %></h3>
-                                    <p class="mb-0 small">Credito residuo: &euro; <%= saldoPost.toFixed(2) %></p>
+                                    <h3 class="h4 text-primary mb-0">€ <%= _costo.toFixed(2) %></h3>
+                                    <p class="mb-0 small">Credito attuale: € <%= _saldo.toFixed(2) %></p>
+                                    <p class="mb-0 small">Credito residuo: € <%= saldoPost.toFixed(2) %></p>
                                 </div>
                             </div>
 
                             <% if (saldoPost < 0) { %>
                                 <div class="alert alert-danger mt-3 mb-0">
-                                    <strong>Saldo insufficiente!</strong> Ti mancano &euro; <%= debito.toFixed(2) %> per chiudere la corsa.
+                                    <i class="fas fa-exclamation-triangle me-2"></i>
+                                    <strong>Saldo insufficiente!</strong> Ti mancano € <%= debito.toFixed(2) %> per chiudere la corsa.
                                 </div>
                             <% } %>
                         </div>
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
-                            <% if (saldoPost < 0) { %>
-                                <!-- Bottone per aprire il modale di ricarica -->
-                                <button type="button" class="btn btn-success me-md-2" data-bs-toggle="modal" data-bs-target="#ricaricaModal">
-                                    Aggiungi credito
+                            <% if (ride.importoRimanente > 0) { %>
+                                <button type="button" class="btn btn-success me-md-2" data-bs-toggle="modal" data-bs-target="#ricaricaModalStripe">
+                                    Ricarica Ora
                                 </button>
-
-                                <button type="button" class="btn btn-outline-secondary me-md-2" data-bs-toggle="modal" data-bs-target="#pagaDopoModal">
-                                    Paga dopo
-                                </button>
-
-                                <button type="button" class="btn btn-secondary" disabled>
-                                    Termina e salva
+                                <button type="button" class="btn btn-outline-warning me-md-2" data-bs-toggle="modal" data-bs-target="#pagaDopoModal">
+                                    Termina con Sospensione
                                 </button>
                             <% } else { %>
-                                <button type="submit" class="btn btn-success">Termina e salva</button>
+                                <button type="submit" class="btn btn-success">
+                                   Termina e salva
+                                </button>
                             <% } %>
                         </div>
                     </form>
@@ -202,79 +227,78 @@
     </div>
 </main>
 
-<!-- Modal Ricarica -->
-<div class="modal fade" id="ricaricaModal" tabindex="-1" aria-labelledby="ricaricaModalLabel" aria-hidden="true">
+<!-- Modal Ricarica Stripe Integrato -->
+<div class="modal fade" id="ricaricaModalStripe" tabindex="-1" aria-labelledby="ricaricaModalStripeLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <form id="ricaricaForm" action="/gestione-credito" method="POST">
-                <input type="hidden" name="return" value="/riepilogo-corsa?rideId=<%= ride.id %>">
+            <div class="modal-header">
+                <h5 class="modal-title" id="ricaricaModalStripeLabel">Ricarica Credito</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <% if (debito > 0) { %>
+                        <div class="alert alert-info">
+                            <span class="material-icons me-2">info</span>
+                            Per terminare la corsa senza incorrere nella sospesione, ricarica almeno <strong>€ <%= debito.toFixed(2) %></strong>
+                        </div>
+                    <% } %>
 
-                <div class="modal-header">
-                    <h5 class="modal-title" id="ricaricaModalLabel">Ricarica Credito</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-                </div>
-
-                <div class="modal-body">
-                    <div class="mb-3">
+                    <label for="importoRicaricaStripe" class="form-label fw-bold">Importo da ricaricare:</label>
+                    <div class="input-group">
+                        <span class="input-group-text">€</span>
+                        <input type="number" class="form-control ricarica-input" id="importoRicaricaStripe"
                         <% if (debito > 0) { %>
-                            <p class="text-muted mb-3">
-                                Per terminare la corsa, ricarica almeno <strong>&euro; <%= debito.toFixed(2) %></strong> per coprire il costo.
-                            </p>
+                               min="<%= debito.toFixed(2) %>"
+                        <% } else { %>
+                               min="0.01"<%
+						} %>max="100" step="0.01" value="<%= debito > 0 ? debito.toFixed(2) : '5.00' %>" required>
+                    </div>
+                    <div class="form-text">
+                        <% if (debito > 0) { %>
+                            Importo minimo: € <%= debito.toFixed(2) %> | Massimo: € 100
+                        <% } else { %>
+                            Importo minimo: € 0.01 | Massimo: € 100
                         <% } %>
-
-                        <label for="importoRicarica" class="form-label">Importo da ricaricare:</label>
-                        <div class="input-group">
-                            <span class="input-group-text">&euro;</span>
-                            <input
-                                    type="number"
-                                    class="form-control ricarica-input"
-                                    id="importoRicarica"
-                                    name="valoredacaricare"
-                            <% if (debito > 0) { %>
-                                    min="<%= debito.toFixed(2) %>"
-                            <% } else { %>
-                                    min="0.01"
-                                    <% } %>
-                                    max="100"
-                                    step="0.01"
-                                    value="<%= debito > 0 ? debito.toFixed(2) : '5.00' %>"
-                                    required>
-                        </div>
-                        <div class="form-text">
-                            <% if (debito > 0) { %>
-                                Importo minimo: &euro; <%= debito.toFixed(2) %> | Massimo: &euro; 100
-                            <% } else { %>
-                                Importo minimo: &euro; 0.01 | Massimo: &euro; 100
-                            <% } %>
-                        </div>
                     </div>
                 </div>
 
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
-                    <button type="submit" class="btn btn-success">Conferma Ricarica</button>
-                </div>
-            </form>
+                <!-- Form di pagamento Stripe -->
+                <form id="paymentFormStripe">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Dati della carta</label>
+                        <div id="cardElementStripe" class="stripe-element"></div>
+                        <div id="cardErrorsStripe" class="text-danger mt-2 small"></div>
+                    </div>
+
+                    <button type="submit" id="submitButtonStripe" class="btn btn-success w-100 py-2">
+                        <span id="buttonTextStripe">Paga € <span id="importoDisplayStripe"><%= debito > 0 ? debito.toFixed(2) : '5.00' %></span></span>
+                        <span id="spinnerStripe" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Modal Paga Dopo -->
+<!-- Modal Termina con Sospensione -->
 <div class="modal fade" id="pagaDopoModal" tabindex="-1" aria-labelledby="pagaDopoLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="pagaDopoLabel">Conferma pagamento posticipato</h5>
+                <h5 class="modal-title" id="pagaDopoLabel">Conferma sospensione account</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
             </div>
             <div class="modal-body">
                 <% if (debito > 0) { %>
                     <div class="alert alert-warning">
-                        <strong>Attenzione!</strong> Il tuo account verrà <strong>sospeso</strong> finché non saldi il debito di &euro; <%= debito.toFixed(2) %>.
+                        <span class="material-icons me-2">warning</span>
+                        <strong>Attenzione!</strong> Il tuo account verrà <strong>sospeso</strong> finché non saldi il debito di € <%= debito.toFixed(2) %>.
                     </div>
                     <p class="mb-0">Non potrai effettuare nuove corse fino al pagamento.</p>
                 <% } else { %>
                     <div class="alert alert-info">
+                        <span class="material-icons me-2">info</span>
                         <strong>Informazione:</strong> Non hai debiti pendenti.
                     </div>
                 <% } %>
@@ -282,7 +306,9 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
                 <% if (debito > 0) { %>
-                    <button type="submit" class="btn btn-warning" form="riepilogoForm" formmethod="POST">Conferma Sospensione</button>
+                    <button type="submit" class="btn btn-warning" form="riepilogoForm">
+                        <i class="fas fa-user-lock me-2"></i>Conferma Sospensione
+                    </button>
                 <% } else { %>
                     <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
                 <% } %>
@@ -291,7 +317,151 @@
     </div>
 </div>
 
+<!-- Script Stripe e Timer -->
+<% if (stripePublishableKey) { %>
+    <script src="https://js.stripe.com/v3/"></script>
+    <script>
+		// Configurazione Stripe
+		const stripe = Stripe('<%= stripePublishableKey %>');
+		let cardStripe;
+
+		// Inizializza Stripe Elements quando il modal viene mostrato
+		document.getElementById('ricaricaModalStripe').addEventListener('shown.bs.modal', function () {
+			const elementsStripe = stripe.elements();
+
+			if (!cardStripe) {
+				cardStripe = elementsStripe.create('card', {
+					style: {
+						base: {
+							color: '#32325d',
+							fontFamily: '"Inter", sans-serif',
+							fontSize: '16px',
+							'::placeholder': {
+								color: '#aab7c4'
+							}
+						}
+					}
+				});
+				cardStripe.mount('#cardElementStripe');
+			}
+		});
+
+		// Aggiorna importo quando cambia l'input
+		document.getElementById('importoRicaricaStripe').addEventListener('input', function() {
+			const importo = this.value;
+			document.getElementById('importoDisplayStripe').textContent = parseFloat(importo).toFixed(2);
+		});
+
+		// Gestione form pagamento Stripe
+		document.getElementById('paymentFormStripe').addEventListener('submit', async (event) => {
+			event.preventDefault();
+
+			const importo = parseFloat(document.getElementById('importoRicaricaStripe').value);
+			const submitButton = document.getElementById('submitButtonStripe');
+			const buttonText = document.getElementById('buttonTextStripe');
+			const spinner = document.getElementById('spinnerStripe');
+
+			submitButton.disabled = true;
+			buttonText.textContent = 'Elaborazione...';
+			spinner.classList.remove('d-none');
+
+			try {
+				// Crea Payment Intent
+				const response = await fetch('/create-payment-intent', {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						amount: importo
+					}),
+				});
+
+				if (!response.ok) {
+					throw new Error('Errore nella creazione del pagamento');
+				}
+
+				const { clientSecret, paymentIntentId } = await response.json();
+
+				// Conferma pagamento
+				const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+					payment_method: {
+						card: cardStripe,
+					}
+				});
+
+				if (error) {
+					document.getElementById('cardErrorsStripe').textContent = error.message;
+					submitButton.disabled = false;
+					buttonText.textContent = 'Paga € ' + importo.toFixed(2);
+					spinner.classList.add('d-none');
+				} else if (paymentIntent.status === 'succeeded') {
+					// Conferma sul server
+					const confirmResponse = await fetch('/conferma-ricarica-stripe', {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify({
+							amount: importo,
+							paymentIntentId: paymentIntentId
+						}),
+					});
+
+					if (confirmResponse.ok) {
+						// Chiudi il modal e ricarica la pagina
+						const modal = bootstrap.Modal.getInstance(document.getElementById('ricaricaModalStripe'));
+						modal.hide();
+						window.location.reload();
+					} else {
+						throw new Error('Errore nella conferma del pagamento');
+					}
+				}
+			} catch (error) {
+				console.error('Errore:', error);
+				document.getElementById('cardErrorsStripe').textContent = 'Errore durante il pagamento. Riprova.';
+				submitButton.disabled = false;
+				buttonText.textContent = 'Paga € ' + importo.toFixed(2);
+				spinner.classList.add('d-none');
+			}
+		});
+    </script>
+<% } %>
+
 <script>
+	// Timer Countdown
+    <% if (ride.devePagare) { %>
+	let minutiRimanenti = <%= ride.minutiRimanenti %>;
+	const timerInterval = setInterval(updateTimer, 60000); // Aggiorna ogni minuto
+
+	function updateTimer() {
+		minutiRimanenti--;
+
+		if (minutiRimanenti <= 0) {
+			clearInterval(timerInterval);
+			document.getElementById('timerText').textContent = 'TEMPO SCADUTO!';
+			document.getElementById('timerProgress').style.width = '0%';
+			document.getElementById('timerAlert').classList.remove('timer-warning');
+			document.getElementById('timerAlert').classList.add('timer-danger');
+
+			setTimeout(() => {
+				window.location.reload();
+			}, 3000);
+		} else {
+			document.getElementById('timerText').textContent = minutiRimanenti + ' minuti rimanenti';
+			const percentuale = (minutiRimanenti / 60) * 100;
+			document.getElementById('timerProgress').style.width = percentuale + '%';
+
+			if (minutiRimanenti <= 15) {
+				document.getElementById('timerProgress').classList.remove('bg-warning');
+				document.getElementById('timerProgress').classList.add('bg-danger');
+			}
+		}
+	}
+
+	updateTimer();
+    <% } %>
+
 	const dannoAltroToggle = document.getElementById('dannoAltroToggle');
 	const dannoAltroInput = document.getElementById('dannoAltroInput');
 	if (dannoAltroToggle && dannoAltroInput) {
@@ -301,6 +471,7 @@
 		});
 	}
 
+	// Aggiorna info parcheggio arrivo
 	const selectArrivo = document.getElementById('parcheggioArrivoSelect');
 	const infoArrivo = document.getElementById('infoParcheggioArrivo');
 	if (selectArrivo && infoArrivo) {
@@ -308,9 +479,14 @@
 			const selectedOption = selectArrivo.options[selectArrivo.selectedIndex];
 			infoArrivo.textContent = selectedOption.text;
 		});
+		// Imposta valore iniziale
+		if (selectArrivo.selectedIndex > 0) {
+			infoArrivo.textContent = selectArrivo.options[selectArrivo.selectedIndex].text;
+		}
 	}
 
-	const importoInput = document.getElementById('importoRicarica');
+	// Validazione importo ricarica
+	const importoInput = document.getElementById('importoRicaricaStripe');
 	if (importoInput) {
 		importoInput.addEventListener('change', function() {
 			const min = parseFloat(this.min);
@@ -322,16 +498,9 @@
 			} else if (value > max) {
 				this.value = max.toFixed(2);
 			}
+			document.getElementById('importoDisplayStripe').textContent = this.value;
 		});
 	}
-
-	document.addEventListener('DOMContentLoaded', function() {
-		const ricaricaModal = document.getElementById('ricaricaModal');
-		if (ricaricaModal) {
-			ricaricaModal.addEventListener('hidden.bs.modal', function () {
-			});
-		}
-	});
 </script>
 
 <%- include('partials/footer') %>

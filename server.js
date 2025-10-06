@@ -249,6 +249,14 @@ async function getCollectionData(collectionName) {
 	return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 }
 
+function isRiepilogoScaduto(riepilogoStartTime) {
+	const now = new Date();
+	const riepilogoTime = riepilogoStartTime.toDate();
+	const diffMs = now - riepilogoTime;
+	const diffHours = diffMs / (1000 * 60 * 60);
+	return diffHours > 1; // Scade dopo 1 ora
+}
+
 app.use((req, res, next) => {
 	res.locals.user = req.user;
 	next();
@@ -644,7 +652,7 @@ app.post('/register', async (req, res) => {
 			saldo: 0,
 			puntiFedelta: 0,
 			stato_profilo: "attivo",
-			createdAt: admin.firestore.FieldValue.serverTimestamp()
+			startTime: admin.firestore.FieldValue.serverTimestamp()
 		});
 		
 		console.log('User registered successfully, now logging in');
@@ -1298,10 +1306,10 @@ app.post('/avvia-corsa', async (req, res) => {
 			userId: uid,
 			mezzoId: Number(mezzoId),
 			mezzoTipo: mezzo.tipo,
+			mezzoElettrico: mezzo.isElettrico || false,
 			parcheggioPartenza: Number(parcheggio),
 			startTime: admin.firestore.FieldValue.serverTimestamp(),
 			status: 'attiva',
-			createdAt: admin.firestore.FieldValue.serverTimestamp()
 		});
 		
 		// Aggiorna stato mezzo a "In uso" e aggiorna luce
@@ -1345,23 +1353,85 @@ app.post('/termina-corsa', async (req, res) => {
 			.limit(1)
 			.get();
 		
-		
 		if (rideSnap.empty) {
 			req.session.error = 'Nessuna corsa attiva trovata.';
 			return res.redirect('/avvia-corsa');
 		}
 		
 		const rideDoc = rideSnap.docs[0];
-		//const rideData = rideDoc.data();
+		const rideData = rideDoc.data();
+		
+		// CALCOLI SPOSTATI QUI DAL GET RIEPILOGO
+		const startTime = rideData.startTime.toDate();
+		const endTime = new Date();
+		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
+		
+		let mezzoNormalizzato = rideData.mezzoTipo;
+		if (mezzoNormalizzato.toLowerCase() === 'bici') mezzoNormalizzato = 'Bicicletta';
+		else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') mezzoNormalizzato = 'Bicicletta elettrica';
+		else if (mezzoNormalizzato.toLowerCase() === 'monopattino elettrico') mezzoNormalizzato = 'Monopattino elettrico';
+		
+		// Calcolo costo
+		const tariffeSnap = await admin.firestore()
+			.collection('tariffe')
+			.where('mezzo', '==', mezzoNormalizzato)
+			.limit(1)
+			.get();
+		
+		let costo = 0;
+		if (!tariffeSnap.empty) {
+			const primaMezzora = 30;
+			const tariffa = tariffeSnap.docs[0].data();
+			if(durataMinuti <= primaMezzora) {
+				costo = parseFloat(tariffa.costoFisso + tariffa.mezzora);
+			} else {
+				const minutiExtra = durataMinuti - primaMezzora;
+				costo = parseFloat((tariffa.mezzora + tariffa.costoFisso + minutiExtra * tariffa.costoMinuto).toFixed(2));
+			}
+		}
+		
+		let nuovaBatteria = null;
+		const mezzoSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', rideData.mezzoId)
+			.limit(1)
+			.get();
+		
+		if (!mezzoSnap.empty) {
+			const mezzo = mezzoSnap.docs[0].data();
+			const mezzoTipo = mezzo.tipo?.toLowerCase() || '';
+			let consumo = 0;
+			if (mezzoTipo.includes('monopattino elettrico')) { //non esiste il monopattino assisito, quindi consuma sempre
+				consumo = Math.ceil(durataMinuti);
+			} else if (mezzoTipo.includes('bicicletta elettrica')) {
+				consumo = Math.ceil(durataMinuti / 2);
+			}
+			if (typeof mezzo.batteria === 'number') {
+				nuovaBatteria = Math.max(0, mezzo.batteria - consumo);
+				if (nuovaBatteria < 0) nuovaBatteria = 0;
+			}
+		}
+		
+		let puntiCorsa = 1 + (costo * 0.1);
 		
 		await rideDoc.ref.update({
 			endTime: admin.firestore.FieldValue.serverTimestamp(),
-			status: 'in_riepilogo'
+			status: 'in_riepilogo',
+			costo: costo,
+			durataMinuti: durataMinuti,
+			batteriaFinale: nuovaBatteria,
+			puntiCorsa: Number(puntiCorsa.toFixed(2))
 		});
 		
-		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
+		if (nuovaBatteria !== null && !mezzoSnap.empty) {
+			await mezzoSnap.docs[0].ref.update({
+				batteria: nuovaBatteria
+			});
+		}
 		
+		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
 	} catch (err) {
+		console.error('Errore nel terminare la corsa:', err);
 		req.session.error = 'Errore nel terminare la corsa: ' + err.message;
 		res.redirect('/avvia-corsa');
 	}
@@ -1397,38 +1467,28 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const startTime = rideData.startTime.toDate();
-		const endTime = rideData.endTime.toDate();
-		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
-		
-		let mezzoNormalizzato = rideData.mezzoTipo;
-		if (mezzoNormalizzato.toLowerCase() === 'bici') mezzoNormalizzato = 'Bicicletta';
-		else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') mezzoNormalizzato = 'Bicicletta elettrica';
-		else if (mezzoNormalizzato.toLowerCase() === 'monopattino elettrico') mezzoNormalizzato = 'Monopattino elettrico';
-		
-		const tariffeSnap = await admin.firestore()
-			.collection('tariffe')
-			.where('mezzo', '==', mezzoNormalizzato)
-			.limit(1)
-			.get();
-		
-		let costo = 0;
-		
-		if (!tariffeSnap.empty) {
-			const primaMezzora = 30;
-			const tariffa = tariffeSnap.docs[0].data();
-			if(durataMinuti <= primaMezzora) {
-				costo = parseFloat(tariffa.costoFisso+tariffa.mezzora);
-			} else{
-				const minutiExtra = durataMinuti - primaMezzora;
-				costo = parseFloat((tariffa.mezzora + tariffa.costoFisso + minutiExtra * tariffa.costoMinuto).toFixed(2));
-			}
+		const riepilogoStartTime = rideData.endTime;
+		if (isRiepilogoScaduto(riepilogoStartTime)) {
+			await admin.firestore().collection('users').doc(req.user.uid).update({
+				stato_profilo: 'sospeso',
+				numeroSospensioni: admin.firestore.FieldValue.increment(1)
+			});
 			
 			await rideDoc.ref.update({
-				costo: costo,
-				durataMinuti: durataMinuti
+				status: 'completata',
 			});
+			req.session.error = 'Tempo scaduto per il pagamento. Il tuo account è stato sospeso.';
+			return res.redirect('/');
 		}
+		
+		const now = new Date();
+		const riepilogoTime = riepilogoStartTime.toDate();
+		const scadenza = new Date(riepilogoTime.getTime() + (60 * 60 * 1000)); // +1 ora
+		const tempoRimanenteMs = scadenza - now;
+		const minutiRimanenti = Math.max(0, Math.ceil(tempoRimanenteMs / (1000 * 60)));
+		
+		const costo = rideData.costo || 0;
+		const importoRimanente = Math.max(0, costo - (req.user.saldo || 0));
 		
 		const parcheggioPartenzaSnap = await admin.firestore()
 			.collection('parcheggi')
@@ -1444,53 +1504,20 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			...doc.data()
 		}));
 		
-		const isMezzoElettrico = rideData.mezzoTipo.toLowerCase().includes('elettric');
-		let puntiGuadagnati = 0;
-		
-		if (!isMezzoElettrico) {
-			puntiGuadagnati = 1 + (costo * 0.1);
-		}
-		let possibileGuadagno =  1 + (costo * 0.1);
-
-		const mezzoSnap = await admin.firestore()
-			.collection('mezzi')
-			.where('id', '==', rideData.mezzoId)
-			.limit(1)
-			.get();
-
-		let nuovaBatteria = null;
-		if (!mezzoSnap.empty) {
-		const mezzo = mezzoSnap.docs[0].data();
-		const mezzoTipo = mezzo.tipo?.toLowerCase() || '';
-		let consumo = 0;
-			if (mezzoTipo.includes('monopattino elettrico')) {
-				consumo = Math.ceil(durataMinuti * 1); // 1% ogni minuto
-			} else if (mezzoTipo.includes('bicicletta elettrica')) {
-				consumo = Math.ceil(durataMinuti / 2); // 1% ogni 2 minuti
-			}
-			if (typeof mezzo.batteria === 'number') {
-				nuovaBatteria = Math.max(0, mezzo.batteria - consumo);
-				if (nuovaBatteria < 0) nuovaBatteria = 0;
-			}
-		}
-
-		await mezzoSnap.docs[0].ref.update({
-			batteria: nuovaBatteria
-		});
-
+		const possibileGuadagno = rideData.puntiCorsa || 0;
 		
 		const rideForTemplate = {
 			id: rideDoc.id,
 			...rideData,
-			durataMinuti,
-			costo,
-			startTime: startTime.toLocaleString('it-IT'),
-			endTime: endTime.toLocaleString('it-IT'),
+			startTime: rideData.startTime.toDate().toLocaleString('it-IT'),
+			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
 			parcheggioPartenza,
 			danni: [],
-			puntiGuadagnati: Number(puntiGuadagnati.toFixed(2)),
-			isMezzoElettrico: isMezzoElettrico,
-			batteria: nuovaBatteria
+			importoRimanente: importoRimanente,
+			minutiRimanenti: minutiRimanenti,
+			devePagare: importoRimanente > 0,
+			puntiGuadagnati: rideData.puntiCorsa || 0,
+			batteria: rideData.batteriaFinale !== undefined ? rideData.batteriaFinale : null
 		};
 		
 		res.render('riepilogo-corsa', {
@@ -1498,8 +1525,10 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			currentPage: null,
 			ride: rideForTemplate,
 			parcheggi,
-			possibileGuadagno: Number(possibileGuadagno.toFixed(2)),
-			user: req.user
+			isMezzoElettrico: rideData.mezzoElettrico,
+			user: req.user,
+			possibileGuadagno: possibileGuadagno,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 		});
 		
 	} catch (error) {
@@ -1510,7 +1539,7 @@ app.get('/riepilogo-corsa', async (req, res) => {
 });
 
 app.post('/conferma-termine-corsa', async (req, res) => {
-	const { rideId, parcheggioArrivo, feedback, batteria, danni, dannoAltro } = req.body;
+	const { rideId, parcheggioArrivo, feedback, danni, dannoAltro } = req.body;
 	const uid = req.user?.uid;
 	
 	if (!uid) return res.redirect('/login');
@@ -1539,33 +1568,33 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		}
 		
 		const costo = rideData.costo || 0;
+		const puntiGuadagnati = rideData.puntiCorsa || 0;
+		const batteriaFinale = rideData.batteriaFinale || null;
 		
 		let danniMultipli = danni || [];
 		if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
 		if (dannoAltro?.trim()) danniMultipli.push(dannoAltro.trim());
-
+		
 		const mezzoSnap = await admin.firestore()
 			.collection('mezzi')
 			.where('id', '==', rideData.mezzoId)
 			.limit(1)
 			.get();
-
-		if (batteria<15 && mezzoSnap.docs[0].data().isElettrico) {
-			if (!danniMultipli.includes('Batteria scarica')) 
-				danniMultipli.push('batteria scarica');
+		
+		if (batteriaFinale !== null && batteriaFinale < 15 && rideData.mezzoElettrico) {
+			if (!danniMultipli.includes('Batteria scarica')) {
+				danniMultipli.push('Batteria scarica');
+			}
 		}
 		
-		// Aggiorna dettagli corsa (ma NON chiudere ancora se saldo negativo)
 		await rideRef.update({
 			parcheggioArrivo: Number(parcheggioArrivo),
-			batteria: batteria ? Number(batteria) : null,
+			batteria: batteriaFinale,
 			danni: danniMultipli.join(', '),
 			feedback: feedback || '',
-			// status aggiornato più sotto
 			dataConferma: admin.firestore.FieldValue.serverTimestamp()
 		});
-
-		// Registra danni segnalati
+		
 		const userDoc = await admin.firestore().collection('users').doc(uid).get();
 		const nomeUtente = userDoc.exists ? userDoc.data().nome : uid;
 		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
@@ -1584,7 +1613,6 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 		}
 		
 		let nuovoStatoMezzo = 'Disponibile';
-
 		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
 			nuovoStatoMezzo = 'Non disponibile';
 		}
@@ -1595,11 +1623,11 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 				id_parcheggio: Number(parcheggioArrivo),
 				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp(),
 			});
-			// Invia comando MQTT per aggiornare la luce a verde
+			
 			if (!mqttClient || !mqttClient.connected) {
 				await connectMqttClient(uid, req.user.ruolo);
 			}
-
+			
 			let comando = {};
 			if(nuovoStatoMezzo === 'Disponibile') {
 				comando = {
@@ -1608,7 +1636,7 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 					userId: uid,
 					timestamp: new Date().toISOString()
 				};
-			}else{
+			} else {
 				comando = {
 					action: 'blocca',
 					mezzoId: rideData.mezzoId,
@@ -1616,22 +1644,20 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 					timestamp: new Date().toISOString()
 				};
 			}
-			
-			mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
+			try {
+				mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
+			} catch (mqttError) {
+				console.error('Errore pubblicazione MQTT:', mqttError);
+			}
 		}
 		
-		// Calcolo saldo post-corsa
 		const userRef = admin.firestore().collection('users').doc(uid);
 		const userData = userDoc.data();
 		const saldoUtente = userData.saldo || 0;
 		const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
 		
-		// Punti fedeltà (calcolati ma accreditati solo quando finalizziamo)
-		const puntiPerEuro = costo / 10;
-		const guadagnoPunti = 1 + puntiPerEuro;
-		const puntiTotali = Number(guadagnoPunti.toFixed(2));
 		const puntiUtente = userData.puntiFedelta || 0;
-		const puntiPostCorsa = Number((puntiUtente + puntiTotali).toFixed(2));
+		const puntiPostCorsa = Number((puntiUtente + puntiGuadagnati).toFixed(2));
 		
 		if (saldoPostCorsa < 0) {
 			await userRef.update({
@@ -1656,12 +1682,67 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			req.user.puntiFedelta = puntiPostCorsa;
 		}
 		
-		res.redirect('/');
+		res.redirect(`/conferma-corsa?rideId=${rideId}`);
 		
 	} catch (err) {
-		console.error(err);
+		console.error('Errore nella conferma della corsa:', err);
 		req.session.error = 'Errore nella conferma della corsa';
 		res.redirect('/avvia-corsa');
+	}
+});
+
+app.get('/conferma-corsa', async (req, res) => {
+	if (!req.user) return res.redirect('/login');
+	
+	const rideId = req.query.rideId;
+	
+	if (!rideId) {
+		req.session.error = 'ID corsa non specificato';
+		return res.redirect('/');
+	}
+	
+	try {
+		const rideDoc = await admin.firestore().collection('rides').doc(rideId).get();
+		
+		if (!rideDoc.exists) {
+			req.session.error = 'Corsa non trovata';
+			return res.redirect('/');
+		}
+		
+		const rideData = rideDoc.data();
+		
+		if (rideData.userId !== req.user.uid) {
+			req.session.error = 'Accesso non autorizzato';
+			return res.redirect('/');
+		}
+		
+		if (rideData.status !== 'completata') {
+			req.session.error = 'Corsa non completata';
+			return res.redirect('/');
+		}
+		
+		const rideForTemplate = {
+			id: rideDoc.id,
+			...rideData,
+			startTime: rideData.startTime.toDate().toLocaleString('it-IT'),
+			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
+			durataMinuti: rideData.durataMinuti || 0,
+			costo: rideData.costo || 0,
+			puntiGuadagnati: rideData.puntiGuadagnati || 0,
+			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : []
+		};
+		
+		res.render('conferma-corsa', {
+			title: 'Corsa Completata - MobiShare',
+			currentPage: null,
+			ride: rideForTemplate,
+			user: req.user
+		});
+		
+	} catch (error) {
+		console.error('Errore conferma corsa:', error);
+		req.session.error = 'Errore nel caricamento della conferma';
+		res.redirect('/');
 	}
 });
 
