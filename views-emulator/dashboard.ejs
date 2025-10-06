@@ -11,60 +11,95 @@
 <div class="header">
     <h1>MobiShare - Emulator</h1>
     <div class="stats">
-        Veicoli attivi: <span id="vehicle-count">0</span>
+        Veicoli attivi: <span id="vehicle-count"><%= vehicles?.length || 0 %></span>
     </div>
 </div>
 
 <div class="vehicle-grid" id="vehicle-grid">
-    <% if (vehicles.length === 0) { %>
+    <% if (!vehicles || vehicles.length === 0) { %>
         <div class="empty-state">
-            <h3>⏳ In attesa di veicoli...</h3>
+            <h3> In attesa di veicoli...</h3>
             <p>I veicoli appariranno qui automaticamente</p>
         </div>
     <% } else { %>
         <% vehicles.forEach(vehicle => { %>
             <div class="vehicle-card <%= vehicle.stato.toLowerCase().replace(' ', '-') %>">
-                <div class="light-indicator on" style="background: <%= vehicle.luce.color %>"></div>
+                <div class="light-indicator on" style="background: <%= vehicle.luce?.color || '#888' %>"></div>
                 <div class="vehicle-id">Veicolo #<%= vehicle.id %></div>
                 <div class="vehicle-status"><%= vehicle.stato %></div>
                 <div class="last-update">
                     <%= new Date(vehicle.ultimoAggiornamento).toLocaleTimeString() %>
                 </div>
+
+                <!-- Sezione Batteria -->
+                <div class="battery-section">
+                    <div class="battery-label">Batteria</div>
+                    <% 
+                      const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
+                      let battClass = 'battery-gray';
+                      if (percent !== null) {
+                        if (percent >= 60) battClass = 'battery-green';
+                        else if (percent >= 25) battClass = 'battery-yellow';
+                        else battClass = 'battery-red';
+                      }
+                    %>
+                    <div 
+                      class="battery-indicator <%= battClass %>" 
+                      title="Batteria: <%= percent !== null ? percent + '%' : 'N/D' %>">
+                    </div>
+                    <div class="battery-value"><%= percent !== null ? percent + '%' : '—' %></div>
+                </div>
+                <!-- /Sezione Batteria -->
             </div>
         <% }); %>
     <% } %>
 </div>
 
 <script>
-	const socket = io();
-	const vehicleGrid = document.getElementById('vehicle-grid');
-	const vehicleCount = document.getElementById('vehicle-count');
+  const socket = io();
+  const vehicleGrid = document.getElementById('vehicle-grid');
+  const vehicleCount = document.getElementById('vehicle-count');
 
-	socket.on('vehicle-update', (vehicles) => {
-		vehicleCount.textContent = vehicles.length;
+  socket.on('vehicle-update', (vehicles) => {
+    vehicleCount.textContent = vehicles.length;
 
-		if (vehicles.length === 0) {
-			vehicleGrid.innerHTML = `
-                    <div class="empty-state">
-                        <h3>⏳ In attesa di veicoli...</h3>
-                        <p>I veicoli appariranno qui automaticamente</p>
-                    </div>
-                `;
-			return;
-		}
+    if (!vehicles || vehicles.length === 0) {
+      vehicleGrid.innerHTML = `
+        <div class="empty-state">
+          <h3>⏳ In attesa di veicoli...</h3>
+          <p>I veicoli appariranno qui automaticamente</p>
+        </div>
+      `;
+      return;
+    }
 
-		vehicleGrid.innerHTML = vehicles.map(vehicle => `
-                <div class="vehicle-card ${vehicle.stato.toLowerCase().replace(' ', '-')}">
-                    <div class="light-indicator on" style="background: ${vehicle.luce.color}"></div>
-                    <div class="vehicle-id">Veicolo #${vehicle.id}</div>
-                    <div class="vehicle-status">${vehicle.stato}</div>
-                    <div class="last-update">
-                        ${new Date(vehicle.ultimoAggiornamento).toLocaleTimeString()}
-                    </div>
-                </div>
-            `).join('');
-	});
+    vehicleGrid.innerHTML = vehicles.map(vehicle => {
+      const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
+      let battClass = 'battery-gray';
+      if (percent !== null) {
+        if (percent >= 60) battClass = 'battery-green';
+        else if (percent >= 25) battClass = 'battery-yellow';
+        else battClass = 'battery-red';
+      }
+      const statoClass = (vehicle.stato || '').toLowerCase().replace(' ', '-');
 
+      return `
+        <div class="vehicle-card ${statoClass}">
+          <div class="light-indicator on" style="background: ${vehicle.luce?.color || '#888'}"></div>
+          <div class="vehicle-id">Veicolo #${vehicle.id}</div>
+          <div class="vehicle-status">${vehicle.stato}</div>
+          <div class="last-update">
+            ${new Date(vehicle.ultimoAggiornamento).toLocaleTimeString()}
+          </div>
+          <div class="battery-section">
+            <div class="battery-label">Batteria</div>
+            <div class="battery-indicator ${battClass}" title="Batteria: ${percent !== null ? percent + '%' : 'N/D'}"></div>
+            <div class="battery-value">${percent !== null ? `${percent}%` : '—'}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  });
 </script>
 </body>
 </html>
