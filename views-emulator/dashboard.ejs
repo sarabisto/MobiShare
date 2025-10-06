@@ -4,187 +4,178 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/css/emulator.css">
-    <title><%= title %></title>
+    <title>Mobishare EMULATOR</title>
     <script src="/socket.io/socket.io.js"></script>
 </head>
 <body>
-<div class="header">
-    <h1>MobiShare - Emulator</h1>
-    <div class="stats">
-        Veicoli attivi: <span id="vehicle-count"><%= vehicles?.length || 0 %></span>
+
+<div class="page-wrapper">
+
+    <div class="header">
+        <h1>MobiShare - Emulator</h1>
+        <div class="stats">Vicoli presenti:
+            <span id="vehicle-count"><%= vehicles?.length || 0 %></span>
+        </div>
     </div>
-</div>
 
-<div class="vehicle-grid" id="vehicle-grid">
-    <% if (!vehicles || vehicles.length === 0) { %>
-        <div class="empty-state">
-            <h3> In attesa di veicoli...</h3>
-            <p>I veicoli appariranno qui automaticamente</p>
-        </div>
-    <% } else { %>
-        <% vehicles.forEach(vehicle => { %>
-            <div class="vehicle-card <%= vehicle.stato.toLowerCase().replace(' ', '-') %>">
-                <div class="light-indicator on" style="background: <%= vehicle.luce?.color || '#888' %>"></div>
-                <div class="vehicle-id">Veicolo #<%= vehicle.id %></div>
-                <div class="vehicle-status"><%= vehicle.stato %></div>
-                <div class="last-update">
-                    <%= new Date(vehicle.ultimoAggiornamento).toLocaleTimeString() %>
-                </div>
-
-                <!-- Sezione Batteria -->
-                <div class="battery-section">
-                    <div class="battery-label">Batteria</div>
-                    <% 
-                      const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
-                      let battClass = 'battery-gray';
-                      if (percent !== null) {
-                        if (percent >= 60) battClass = 'battery-green';
-                        else if (percent >= 25) battClass = 'battery-yellow';
-                        else battClass = 'battery-red';
-                      }
-                    %>
-                    <div 
-                      class="battery-indicator <%= battClass %>" 
-                      title="Batteria: <%= percent !== null ? percent + '%' : 'N/D' %>">
-                    </div>
-                    <div class="battery-value"><%= percent !== null ? percent + '%' : '—' %></div>
-                </div>
-                <!-- /Sezione Batteria -->
-                
-                <!-- Bottoni di azione -->
-                <div class="action-buttons">
-                    <button 
-                        class="action-button block-button" 
-                        data-vehicle-id="<%= vehicle.id %>"
-                        <%= vehicle.stato !== 'Disponibile' ? 'disabled' : '' %>
-                    >
-                        Blocca
-                    </button>
-                    <button 
-                        class="action-button unblock-button" 
-                        data-vehicle-id="<%= vehicle.id %>"
-                        <%= vehicle.stato !== 'Non disponibile' ? 'disabled' : '' %>
-                    >
-                        Sblocca
-                    </button>
-                </div>
+    <div class="vehicle-grid" id="vehicle-grid">
+        <% if (!vehicles || vehicles.length === 0) { %>
+            <div class="empty-state">
+                <h3>In attesa dei veicoli...</h3>
             </div>
-        <% }); %>
-    <% } %>
-</div>
+        <% } else { %>
+            <% vehicles.forEach(vehicle => { %>
+                <div class="vehicle-card <%= vehicle.stato.toLowerCase().replace(' ', '-') %>">
+                    <div class="light-indicator on" style="background: <%= vehicle.luce?.color || '#888' %>"></div>
+                    <div class="vehicle-id">Veicolo #<%= vehicle.id %></div>
+                    <div class="vehicle-status"><%= vehicle.stato %></div>
+                    <!-- Sezione Batteria -->
+                    <div class="battery-section">
+                        <div class="battery-label">Batteria</div>
+                        <%
+                            const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
+                            let battClass = 'battery-gray';
+                            if (percent !== null) {
+                                if (percent >= 60)
+                                    battClass = 'battery-green';
+                                else if (percent >= 25)
+                                    battClass = 'battery-yellow';
+                                else
+                                    battClass = 'battery-red';
+                            }
+                        %>
+                        <div class="battery-indicator <%= battClass %>"
+                             title="Batteria: <%= percent !== null ? percent + '%' : 'N/D' %>">
+                        </div>
+                        <div class="battery-value"><%= percent !== null ? percent + '%' : '—' %></div>
+                    </div>
+                    <!-- Sezione Sblocco/Blocco veicoli -->
+                    <div class="action-buttons">
+                        <button class="action-button block-button" data-vehicle-id="<%= vehicle.id %>"<%= vehicle.stato !== 'Disponibile' ? 'disabled' : '' %>>
+                            Blocca
+                        </button>
+                        <button class="action-button unblock-button" data-vehicle-id="<%= vehicle.id %>"<%= vehicle.stato !== 'Non disponibile' ? 'disabled' : '' %>>
+                            Sblocca
+                        </button>
+                    </div>
+                </div>
+            <% }); %>
+        <% } %>
+    </div>
 
-<script>
-  const socket = io();
-  const vehicleGrid = document.getElementById('vehicle-grid');
-  const vehicleCount = document.getElementById('vehicle-count');
+    <script>
+        const socket = io();
+        const vehicleGrid = document.getElementById('vehicle-grid');
+        const vehicleCount = document.getElementById('vehicle-count');
 
-  socket.on('vehicle-update', (vehicles) => {
-    vehicleCount.textContent = vehicles.length;
+        socket.on('vehicle-update', (vehicles) => {
+            vehicleCount.textContent = vehicles.length;
 
-    if (!vehicles || vehicles.length === 0) {
-      vehicleGrid.innerHTML = `
-        <div class="empty-state">
-          <h3>⏳ In attesa di veicoli...</h3>
-          <p>I veicoli appariranno qui automaticamente</p>
-        </div>
-      `;
-      return;
-    }
+            if (!vehicles || vehicles.length === 0) {
+                vehicleGrid.innerHTML = `
+            <div class="empty-state">
+              <h3>In attesa di veicoli...</h3>
+            </div>
+          `;
+                return;
+            }
 
-    vehicleGrid.innerHTML = vehicles.map(vehicle => {
-      const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
-      let battClass = 'battery-gray';
-      if (percent !== null) {
-        if (percent >= 60) battClass = 'battery-green';
-        else if (percent >= 25) battClass = 'battery-yellow';
-        else battClass = 'battery-red';
-      }
-      const statoClass = (vehicle.stato || '').toLowerCase().replace(' ', '-');
-      
-      // Determina se i bottoni devono essere disabilitati
-      const blockDisabled = vehicle.stato !== 'Disponibile';
-      const unblockDisabled = vehicle.stato !== 'Non disponibile';
+            vehicleGrid.innerHTML = vehicles.map(vehicle => {
+                const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
+                let battClass = 'battery-gray';
+                if (percent !== null) {
+                    if (percent >= 60)
+                        battClass = 'battery-green';
+                    else if (percent >= 25)
+                        battClass = 'battery-yellow';
+                    else
+                        battClass = 'battery-red';
+                }
+                const statoClass = (vehicle.stato || '').toLowerCase().replace(' ', '-');
 
-      return `
-        <div class="vehicle-card ${statoClass}">
-          <div class="light-indicator on" style="background: ${vehicle.luce?.color || '#888'}"></div>
-          <div class="vehicle-id">Veicolo #${vehicle.id}</div>
-          <div class="vehicle-status">${vehicle.stato}</div>
-          <div class="last-update">
-            ${new Date(vehicle.ultimoAggiornamento).toLocaleTimeString()}
-          </div>
-          <div class="battery-section">
-            <div class="battery-label">Batteria</div>
-            <div class="battery-indicator ${battClass}" title="Batteria: ${percent !== null ? percent + '%' : 'N/D'}"></div>
-            <div class="battery-value">${percent !== null ? `${percent}%` : '—'}</div>
-          </div>
-          <div class="action-buttons">
-            <button 
-                class="action-button block-button" 
-                data-vehicle-id="${vehicle.id}"
-                ${blockDisabled ? 'disabled' : ''}
-            >
-                Blocca
-            </button>
-            <button 
-                class="action-button unblock-button" 
-                data-vehicle-id="${vehicle.id}"
-                ${unblockDisabled ? 'disabled' : ''}
-            >
-                Sblocca
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-    
-    // Aggiungi event listeners ai bottoni
-    document.querySelectorAll('.block-button').forEach(button => {
-        button.addEventListener('click', handleBlockVehicle);
-    });
-    
-    document.querySelectorAll('.unblock-button').forEach(button => {
-        button.addEventListener('click', handleUnblockVehicle);
-    });
-  });
+                // Determina se i bottoni devono essere disabilitati
+                const blockDisabled = vehicle.stato !== 'Disponibile';
+                const unblockDisabled = vehicle.stato !== 'Non disponibile';
 
-  // Funzione per gestire il blocco di un veicolo
-  function handleBlockVehicle(event) {
-    const vehicleId = event.target.getAttribute('data-vehicle-id');
-    sendVehicleCommand(vehicleId, 'blocca');
-  }
+                return `
+            <div class="vehicle-card ${statoClass}">
+              <div class="light-indicator on" style="background: ${vehicle.luce?.color || '#888'}"></div>
+              <div class="vehicle-id">Veicolo #${vehicle.id}</div>
+              <div class="vehicle-status">${vehicle.stato}</div>
+              <div class="battery-section">
+                <div class="battery-label">Batteria</div>
+                <div class="battery-indicator ${battClass}" title="Batteria: ${percent !== null ? percent + '%' : 'N/D'}"></div>
+                <div class="battery-value">${percent !== null ? `${percent}%` : '—'}</div>
+              </div>
+              <div class="action-buttons">
+                <button
+                    class="action-button block-button"
+                    data-vehicle-id="${vehicle.id}"
+                    ${blockDisabled ? 'disabled' : ''}
+                >
+                    Blocca
+                </button>
+                <button
+                    class="action-button unblock-button"
+                    data-vehicle-id="${vehicle.id}"
+                    ${unblockDisabled ? 'disabled' : ''}
+                >
+                    Sblocca
+                </button>
+              </div>
+            </div>
+          `;
+            }).join('');
 
-  // Funzione per gestire lo sblocco di un veicolo
-  function handleUnblockVehicle(event) {
-    const vehicleId = event.target.getAttribute('data-vehicle-id');
-    sendVehicleCommand(vehicleId, 'sblocca');
-  }
-
-  // Funzione per inviare il comando al server
-  function sendVehicleCommand(vehicleId, action) {
-    fetch(`/mezzo/${vehicleId}/${action}`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => {
-        if (!response.ok) {
-            return response.text().then(text => {
-                throw new Error(text);
+            // Aggiungi event listeners ai bottoni
+            document.querySelectorAll('.block-button').forEach(button => {
+                button.addEventListener('click', handleBlockVehicle);
             });
+
+            document.querySelectorAll('.unblock-button').forEach(button => {
+                button.addEventListener('click', handleUnblockVehicle);
+            });
+        });
+
+        // Funzione per gestire il blocco di un veicolo
+        function handleBlockVehicle(event) {
+            const vehicleId = event.target.getAttribute('data-vehicle-id');
+            sendVehicleCommand(vehicleId, 'blocca');
         }
-        return response.text();
-    })
-    .then(message => {
-        console.log(`Comando ${action} per veicolo ${vehicleId}: ${message}`);
-        alert(`Comando ${action} inviato con successo!`);
-    })
-    .catch(error => {
-        console.error(`Errore nel comando ${action} per veicolo ${vehicleId}:`, error);
-        alert(`Errore: ${error.message}`);
-    });
-  }
-</script>
+
+        // Funzione per gestire lo sblocco di un veicolo
+        function handleUnblockVehicle(event) {
+            const vehicleId = event.target.getAttribute('data-vehicle-id');
+            sendVehicleCommand(vehicleId, 'sblocca');
+        }
+
+        // Funzione per inviare il comando al server
+        function sendVehicleCommand(vehicleId, action) {
+            fetch(`/mezzo/${vehicleId}/${action}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        return response.text().then(text => {
+                            throw new Error(text);
+                        });
+                    }
+                    return response.text();
+                })
+                .then(message => {
+                    console.log(`Comando ${action} per veicolo ${vehicleId}: ${message}`);
+                    alert(`Comando ${action} inviato con successo!`);
+                })
+                .catch(error => {
+                    console.error(`Errore nel comando ${action} per veicolo ${vehicleId}:`, error);
+                    alert(`Errore: ${error.message}`);
+                });
+        }
+    </script>
+</div>
 </body>
+<%- include('partials/footer') %>
 </html>
