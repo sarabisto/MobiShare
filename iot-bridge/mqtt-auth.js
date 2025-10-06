@@ -28,18 +28,29 @@ async function verifyMqttAuth(username, password) {
 			}
 		}
 		
-		if (password.startsWith('eyJ')) { // JWT tokens typically start with 'eyJ'
+		if (password.startsWith('eyJ')) {
 			const decodedToken = await admin.auth().verifyIdToken(password);
+			
+			const userDoc = await admin.firestore().collection('users').doc(decodedToken.uid).get();
+			let ruolo = 'utente'; // default
+			
+			if (userDoc.exists) {
+				ruolo = userDoc.data().ruolo || 'utente';
+			}
+			
+			console.log(`✅ MQTT Auth: User ${decodedToken.uid}, Ruolo: ${ruolo}`);
+			
 			return {
 				success: true,
 				uid: decodedToken.uid,
-				ruolo: decodedToken.ruolo || 'utente'
+				ruolo: ruolo
 			};
 		} else {
 			return { success: false, error: 'Invalid credentials format' };
 		}
 		
 	} catch (error) {
+		console.error('❌ MQTT Auth error:', error);
 		return { success: false, error: error.message };
 	}
 }

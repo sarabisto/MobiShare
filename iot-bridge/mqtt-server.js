@@ -33,6 +33,42 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
+async function sendCompleteVehicleList() {
+	try {
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const vehicles = [];
+		
+		mezziSnap.forEach(doc => {
+			const mezzo = doc.data();
+			vehicles.push({
+				id: Number(mezzo.id), // Usa l'ID numerico
+				stato: mezzo.stato || 'Disponibile',
+				batteria: mezzo.batteria || null,
+				tipo: mezzo.tipo || 'Mezzo',
+				isElettrico: mezzo.isElettrico || false
+			});
+		});
+		
+		const completeListMessage = {
+			type: 'complete_list',
+			vehicles: vehicles,
+			count: vehicles.length,
+			timestamp: new Date().toISOString(),
+			source: 'mqtt_server'
+		};
+		
+		aedes.publish({
+			topic: 'mobishare/mezzi/lista_completa',
+			payload: JSON.stringify(completeListMessage)
+		});
+		
+		console.log(`📤 Sent complete vehicle list with ${vehicles.length} vehicles`);
+		
+	} catch (error) {
+		console.error('❌ Error sending complete vehicle list:', error);
+	}
+}
+
 async function startMqttServer() {
 	console.log('Starting MQTT server with optional Hue Emulator support...');
 	
@@ -201,6 +237,12 @@ aedes.on('publish', async (packet, client) => {
 		if (topic === 'system/request-initial-state') {
 			console.log('🎯 Dashboard richiede stato iniziale');
 			await sendInitialStateToDashboard();
+			return;
+		}
+		
+		if (topic === 'system/request-vehicle-list') {
+			console.log('🎯 Richiesta lista completa veicoli');
+			await sendCompleteVehicleList();
 			return;
 		}
 		
