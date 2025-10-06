@@ -50,6 +50,24 @@
                     <div class="battery-value"><%= percent !== null ? percent + '%' : '—' %></div>
                 </div>
                 <!-- /Sezione Batteria -->
+                
+                <!-- Bottoni di azione -->
+                <div class="action-buttons">
+                    <button 
+                        class="action-button block-button" 
+                        data-vehicle-id="<%= vehicle.id %>"
+                        <%= vehicle.stato !== 'Disponibile' ? 'disabled' : '' %>
+                    >
+                        Blocca
+                    </button>
+                    <button 
+                        class="action-button unblock-button" 
+                        data-vehicle-id="<%= vehicle.id %>"
+                        <%= vehicle.stato !== 'Non disponibile' ? 'disabled' : '' %>
+                    >
+                        Sblocca
+                    </button>
+                </div>
             </div>
         <% }); %>
     <% } %>
@@ -82,6 +100,10 @@
         else battClass = 'battery-red';
       }
       const statoClass = (vehicle.stato || '').toLowerCase().replace(' ', '-');
+      
+      // Determina se i bottoni devono essere disabilitati
+      const blockDisabled = vehicle.stato !== 'Disponibile';
+      const unblockDisabled = vehicle.stato !== 'Non disponibile';
 
       return `
         <div class="vehicle-card ${statoClass}">
@@ -96,10 +118,73 @@
             <div class="battery-indicator ${battClass}" title="Batteria: ${percent !== null ? percent + '%' : 'N/D'}"></div>
             <div class="battery-value">${percent !== null ? `${percent}%` : '—'}</div>
           </div>
+          <div class="action-buttons">
+            <button 
+                class="action-button block-button" 
+                data-vehicle-id="${vehicle.id}"
+                ${blockDisabled ? 'disabled' : ''}
+            >
+                Blocca
+            </button>
+            <button 
+                class="action-button unblock-button" 
+                data-vehicle-id="${vehicle.id}"
+                ${unblockDisabled ? 'disabled' : ''}
+            >
+                Sblocca
+            </button>
+          </div>
         </div>
       `;
     }).join('');
+    
+    // Aggiungi event listeners ai bottoni
+    document.querySelectorAll('.block-button').forEach(button => {
+        button.addEventListener('click', handleBlockVehicle);
+    });
+    
+    document.querySelectorAll('.unblock-button').forEach(button => {
+        button.addEventListener('click', handleUnblockVehicle);
+    });
   });
+
+  // Funzione per gestire il blocco di un veicolo
+  function handleBlockVehicle(event) {
+    const vehicleId = event.target.getAttribute('data-vehicle-id');
+    sendVehicleCommand(vehicleId, 'blocca');
+  }
+
+  // Funzione per gestire lo sblocco di un veicolo
+  function handleUnblockVehicle(event) {
+    const vehicleId = event.target.getAttribute('data-vehicle-id');
+    sendVehicleCommand(vehicleId, 'sblocca');
+  }
+
+  // Funzione per inviare il comando al server
+  function sendVehicleCommand(vehicleId, action) {
+    fetch(`/mezzo/${vehicleId}/${action}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => {
+        if (!response.ok) {
+            return response.text().then(text => {
+                throw new Error(text);
+            });
+        }
+        return response.text();
+    })
+    .then(message => {
+        console.log(`Comando ${action} per veicolo ${vehicleId}: ${message}`);
+        alert(`Comando ${action} inviato con successo!`);
+    })
+    .catch(error => {
+        console.error(`Errore nel comando ${action} per veicolo ${vehicleId}:`, error);
+        alert(`Errore: ${error.message}`);
+    });
+  }
 </script>
 </body>
 </html>

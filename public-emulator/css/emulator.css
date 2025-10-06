@@ -98,7 +98,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 5px;
 }
 
 .battery-label {
@@ -125,4 +125,58 @@ body {
 .battery-value {
     font-size: 0.85em;
     opacity: 0.85;
+}
+
+
+/* Stili aggiuntivi per i bottoni */
+.action-buttons {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.action-button {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: bold;
+    transition: all 0.2s;
+}
+
+.action-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.action-button:active {
+    transform: translateY(0);
+}
+
+.block-button {
+    background-color: #ff4444;
+    color: white;
+}
+
+.block-button:hover {
+    background-color: #cc0000;
+}
+
+.unblock-button {
+    background-color: #00aa00;
+    color: white;
+}
+
+.unblock-button:hover {
+    background-color: #008800;
+}
+
+.action-button:disabled {
+    background-color: #cccccc;
+    color: #666666;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
 }

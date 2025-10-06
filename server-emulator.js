@@ -133,7 +133,7 @@ app.get('/', (req, res) => {
 
 app.post('/mezzo/:id/blocca', (req, res) => {
     const mezzoId = req.params.id;
-    const vehicle = vehicles.get(mezzoId);
+    const vehicle = vehicles.get(Number(mezzoId));
 
     if (!vehicle) {
         return res.status(404).send('Mezzo non trovato');
@@ -145,7 +145,7 @@ app.post('/mezzo/:id/blocca', (req, res) => {
     // Pubblica comando blocco su MQTT
     const comando = {
         action: 'blocca',
-        mezzoId: mezzoId,
+        mezzoId: Number(mezzoId),
         timestamp: new Date().toISOString()
     };
     mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
@@ -154,7 +154,7 @@ app.post('/mezzo/:id/blocca', (req, res) => {
 
 app.post('/mezzo/:id/sblocca', (req, res) => {
     const mezzoId = req.params.id;
-    const vehicle = vehicles.get(mezzoId);
+    const vehicle = vehicles.get(Number(mezzoId));
 
     if (!vehicle) {
         return res.status(404).send('Mezzo non trovato');
@@ -166,7 +166,7 @@ app.post('/mezzo/:id/sblocca', (req, res) => {
     // Pubblica comando sblocco su MQTT
     const comando = {
         action: 'sblocca',
-        mezzoId: mezzoId,
+        mezzoId: Number(mezzoId),
         timestamp: new Date().toISOString()
     };
     mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
