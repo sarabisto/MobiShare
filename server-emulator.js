@@ -61,7 +61,7 @@ mqttClient.on('message', (topic, message) => {
 });
 
 async function updateVehicleState(data) {
-	const { mezzoId, stato, batteria } = data;
+	const { mezzoId, stato, batteria} = data;
 	
 	if (!vehicles.has(mezzoId)) {
 		console.log(`➕ Nuovo veicolo rilevato: ${mezzoId}`);

@@ -79,7 +79,7 @@ async function sendInitialStateToDashboard() {
 			const statoMessage = {
 				mezzoId: Number(mezzo.id),
 				stato: mezzo.stato || 'Disponibile',
-				batteria: mezzo.batteria || 100,
+				batteria: mezzo.batteria || null,
 				timestamp: new Date().toISOString(),
 				source: 'initial_sync'
 			};

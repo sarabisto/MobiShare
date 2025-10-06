@@ -35,12 +35,9 @@
                 <div class="battery-section">
                     <div class="battery-label">Batteria</div>
                     <% 
-                      const tipo = (vehicle.tipo || '').toLowerCase();
-                      const isElectric = vehicle.elettrico === true || ['monopattino','e-bike','ebike','e-scooter'].includes(tipo);
                       const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
-
                       let battClass = 'battery-gray';
-                      if (isElectric && percent !== null) {
+                      if (percent !== null) {
                         if (percent >= 60) battClass = 'battery-green';
                         else if (percent >= 25) battClass = 'battery-yellow';
                         else battClass = 'battery-red';
@@ -48,9 +45,9 @@
                     %>
                     <div 
                       class="battery-indicator <%= battClass %>" 
-                      title="<%= isElectric ? ('Batteria: ' + (percent ?? 'N/D') + '%') : 'Mezzo non elettrico' %>">
+                      title="Batteria: <%= percent !== null ? percent + '%' : 'N/D' %>">
                     </div>
-                    <div class="battery-value"><%= isElectric && percent !== null ? percent + '%' : '—' %></div>
+                    <div class="battery-value"><%= percent !== null ? percent + '%' : '—' %></div>
                 </div>
                 <!-- /Sezione Batteria -->
             </div>
@@ -77,17 +74,13 @@
     }
 
     vehicleGrid.innerHTML = vehicles.map(vehicle => {
-      const tipo = (vehicle.tipo || '').toLowerCase();
-      const isElectric = vehicle.elettrico === true || ['monopattino','e-bike','ebike','e-scooter'].includes(tipo);
       const percent = (typeof vehicle.batteria === 'number') ? vehicle.batteria : null;
-
       let battClass = 'battery-gray';
-      if (isElectric && percent !== null) {
+      if (percent !== null) {
         if (percent >= 60) battClass = 'battery-green';
         else if (percent >= 25) battClass = 'battery-yellow';
         else battClass = 'battery-red';
       }
-
       const statoClass = (vehicle.stato || '').toLowerCase().replace(' ', '-');
 
       return `
@@ -98,11 +91,10 @@
           <div class="last-update">
             ${new Date(vehicle.ultimoAggiornamento).toLocaleTimeString()}
           </div>
-
           <div class="battery-section">
             <div class="battery-label">Batteria</div>
-            <div class="battery-indicator ${battClass}" title="${isElectric ? `Batteria: ${percent ?? 'N/D'}%` : 'Mezzo non elettrico'}"></div>
-            <div class="battery-value">${isElectric && percent !== null ? `${percent}%` : '—'}</div>
+            <div class="battery-indicator ${battClass}" title="Batteria: ${percent !== null ? percent + '%' : 'N/D'}"></div>
+            <div class="battery-value">${percent !== null ? `${percent}%` : '—'}</div>
           </div>
         </div>
       `;
