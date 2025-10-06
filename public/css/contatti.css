@@ -1,35 +1,8 @@
-html, body {
-    height: 100%;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
-    background-size: cover;
-    font-family: 'Inter', sans-serif;
-    min-height: 100vh;
-}
+.cont{
 
-main {
-    flex: 1;
+    margin-top: 50px;
+    margin-bottom: 50px;
 }
-
-.page-title {
-    font-family: 'Itim', cursive;
-    font-size: 2.5rem;
-    color: #2f4538;
-}
-
-.box {
-    width: 600px;
-    background-color: #fff;
-    border-radius: 1.5rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-}
-
-.telefono, .mail, .indirizzo, .orari {
-    font-size: 1.2rem;
-}
-
-.icone {
-    color: #6da97b;
+.cont-a{
+    margin-bottom: 50px;
 }

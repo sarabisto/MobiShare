@@ -398,14 +398,6 @@ app.get('/profile', (req, res) => {
 		currentPage: 'profile'
 	});
 });
-
-app.get('/contatti', (req, res) => {
-	res.render('contatti', {
-		title: 'MobiShare - Contatti',
-		currentPage: 'home'
-	});
-});
-
 app.get('/shop', async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
