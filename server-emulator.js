@@ -28,14 +28,26 @@ mqttClient.on('connect', () => {
 		'mobishare/mezzi/comando',
 		'mobishare/mezzi/notifiche',
 		'mobishare/mezzi/prenotazione',
-		'mobishare/mezzi/risposta'
+		'mobishare/mezzi/risposta',
+		'mobishare/mezzi/aggiornamenti',
+		'mobishare/mezzi/lista_completa'
 	], (err) => {
 		if (err) console.error('Errore sottoscrizione:', err);
 		else {
 			requestInitialState();
+			requestCompleteList();
 		}
 	});
 });
+
+function requestCompleteList() {
+	const request = {
+		type: 'complete_list_request',
+		timestamp: new Date().toISOString(),
+		source: 'dashboard'
+	};
+	mqttClient.publish('system/request-vehicle-list', JSON.stringify(request));
+}
 
 function requestInitialState() {
 	const request = {
@@ -48,20 +60,55 @@ function requestInitialState() {
 
 mqttClient.on('message', (topic, message) => {
 	console.log(`MQTT messaggio ricevuto su topic: ${topic}`);
-	
-	if (topic === 'mobishare/mezzi/stato') {
-		try {
-			const data = JSON.parse(message.toString());
-			console.log(`mobishare/mezzi/stato: Dettagli messaggio:`, data);
-			updateVehicleState(data);
-		} catch (error) {
-			console.error('Errore elaborazione mesaggio:', error);
+	try {
+		const data = JSON.parse(message.toString());
+		
+		switch (topic) {
+			case 'mobishare/mezzi/stato':
+				console.log(`mobishare/mezzi/stato: Dettagli messaggio:`, data);
+				updateVehicleState(data);
+				break;
+			
+			case 'mobishare/mezzi/aggiornamenti':
+				console.log(`mobishare/mezzi/aggiornamenti:`, data);
+				handleVehicleAddRemove(data);
+				break;
+			
+			case 'mobishare/mezzi/lista_completa':
+				console.log(`mobishare/mezzi/lista_completa: Ricevuti ${data.count} veicoli`);
+				handleCompleteVehicleList(data); // CORREGGI QUI
+				break;
+			
+			default:
+				console.log(`Messaggio su ${topic}:`, data);
 		}
+	} catch (error) {
+		console.error('Errore elaborazione messaggio:', error);
 	}
 });
 
+function handleCompleteVehicleList(data) {
+	console.log(`🔄 Ricevuta lista completa con ${data.vehicles.length} veicoli`);
+	vehicles.clear();
+	
+	data.vehicles.forEach(vehicle => {
+		vehicles.set(vehicle.id, {
+			id: vehicle.id,
+			stato: vehicle.stato,
+			batteria: vehicle.batteria,
+			tipo: vehicle.tipo,
+			isElettrico: vehicle.isElettrico,
+			luce: { on: false, color: '#000000' },
+			ultimoAggiornamento: new Date()
+		});
+		updateVehicleLight(vehicle.id, vehicle.stato);
+	});
+	
+	io.emit('vehicle-update', Array.from(vehicles.values()));
+}
+
 async function updateVehicleState(data) {
-	const { mezzoId, stato, batteria} = data;
+	const { mezzoId, stato, batteria } = data;
 	
 	if (!vehicles.has(mezzoId)) {
 		console.log(`➕ Nuovo veicolo rilevato: ${mezzoId}`);
@@ -90,6 +137,36 @@ async function updateVehicleState(data) {
 	
 	if (oldState !== stato) {
 		console.log(`🎨 Veicolo ${mezzoId} cambiato: ${oldState} → ${stato}`);
+	}
+}
+
+function handleVehicleAddRemove(data) {
+	const { type, mezzoId, mezzoData } = data;
+	
+	switch (type) {
+		case 'added':
+			if (!vehicles.has(mezzoId)) {
+				console.log(`➕ Aggiunto nuovo veicolo via MQTT: ${mezzoId}`);
+				vehicles.set(mezzoId, {
+					id: mezzoId,
+					stato: mezzoData.stato || 'Disponibile',
+					batteria: mezzoData.batteria || null,
+					luce: { on: false, color: '#000000' },
+					ultimoAggiornamento: new Date()
+				});
+				
+				updateVehicleLight(mezzoId, mezzoData.stato || 'Disponibile');
+				io.emit('vehicle-update', Array.from(vehicles.values()));
+			}
+			break;
+		
+		case 'removed':
+			if (vehicles.has(mezzoId)) {
+				console.log(`➖ Rimosso veicolo via MQTT: ${mezzoId}`);
+				vehicles.delete(mezzoId);
+				io.emit('vehicle-update', Array.from(vehicles.values()));
+			}
+			break;
 	}
 }
 
@@ -132,45 +209,45 @@ app.get('/', (req, res) => {
 });
 
 app.post('/mezzo/:id/blocca', (req, res) => {
-    const mezzoId = req.params.id;
-    const vehicle = vehicles.get(Number(mezzoId));
-
-    if (!vehicle) {
-        return res.status(404).send('Mezzo non trovato');
-    }
-    if (vehicle.stato !== 'Disponibile') {
-        return res.status(400).send('Il mezzo non è nello stato Disponibile');
-    }
-
-    // Pubblica comando blocco su MQTT
-    const comando = {
-        action: 'blocca',
-        mezzoId: Number(mezzoId),
-        timestamp: new Date().toISOString()
-    };
-    mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
-    return res.send('Comando blocco inviato');
+	const mezzoId = req.params.id;
+	const vehicle = vehicles.get(Number(mezzoId));
+	
+	if (!vehicle) {
+		return res.status(404).send('Mezzo non trovato');
+	}
+	if (vehicle.stato !== 'Disponibile') {
+		return res.status(400).send('Il mezzo non è nello stato Disponibile');
+	}
+	
+	// Pubblica comando blocco su MQTT
+	const comando = {
+		action: 'blocca',
+		mezzoId: Number(mezzoId),
+		timestamp: new Date().toISOString()
+	};
+	mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
+	return res.send('Comando blocco inviato');
 });
 
 app.post('/mezzo/:id/sblocca', (req, res) => {
-    const mezzoId = req.params.id;
-    const vehicle = vehicles.get(Number(mezzoId));
-
-    if (!vehicle) {
-        return res.status(404).send('Mezzo non trovato');
-    }
-    if (vehicle.stato !== 'Non disponibile') {
-        return res.status(400).send('Il mezzo non è nello stato Non disponibile');
-    }
-
-    // Pubblica comando sblocco su MQTT
-    const comando = {
-        action: 'sblocca',
-        mezzoId: Number(mezzoId),
-        timestamp: new Date().toISOString()
-    };
-    mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
-    return res.send('Comando sblocco inviato');
+	const mezzoId = req.params.id;
+	const vehicle = vehicles.get(Number(mezzoId));
+	
+	if (!vehicle) {
+		return res.status(404).send('Mezzo non trovato');
+	}
+	if (vehicle.stato !== 'Non disponibile') {
+		return res.status(400).send('Il mezzo non è nello stato Non disponibile');
+	}
+	
+	// Pubblica comando sblocco su MQTT
+	const comando = {
+		action: 'sblocca',
+		mezzoId: Number(mezzoId),
+		timestamp: new Date().toISOString()
+	};
+	mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando));
+	return res.send('Comando sblocco inviato');
 });
 
 io.on('connection', (socket) => {
@@ -182,11 +259,6 @@ io.on('connection', (socket) => {
 		console.log('🌐 Client web disconnesso');
 	});
 });
-
-io.on('vehicle-update', (vehicles) => {
-	console.log("📥 vehicle-update ricevuto:", vehicles);
-});
-
 
 const PORT = process.env.EMULATOR_PORT || 3001;
 server.listen(PORT, () => {

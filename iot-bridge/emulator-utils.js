@@ -38,7 +38,8 @@ async function generateVehicleLampJSON() {
 		const mezziIds = [];
 		
 		mezziSnap.forEach(doc => {
-			const mezzoId = Number(doc.data().id);
+			const mezzoData = doc.data();
+			const mezzoId = Number(mezzoData.id);
 			mezziIds.push(mezzoId);
 			
 			lights[mezzoId] = {
@@ -93,14 +94,11 @@ async function syncAllLights() {
 	try {
 		console.log('Sincronizzazione completa di tutte le luci...');
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
-		const mezzi = mezziSnap.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
-		console.log(`Trovati ${mezzi.length} mezzi da sincronizzare`);
 		
-		for (const mezzo of mezzi) {
-			await updateMezzoLight(mezzo.id, mezzo.stato || 'Disponibile');
+		for (const doc of mezziSnap.docs) {
+			const mezzoData = doc.data();
+			const mezzoId = Number(mezzoData.id); // Usa l'ID numerico
+			await updateMezzoLight(mezzoId, mezzoData.stato || 'Disponibile');
 		}
 		console.log('Sincronizzazione completa completata');
 	} catch (error) {
@@ -170,27 +168,65 @@ async function waitForEmulatorLink(timeoutMs = 60000, intervalMs = 5000) {
 	return false;
 }
 
+async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
+	try {
+		if (!global.aedesInstance) return;
+		
+		const message = {
+			type: changeType, // 'added', 'removed', 'modified'
+			mezzoId: Number(mezzoId),
+			mezzoData: mezzoData,
+			timestamp: new Date().toISOString(),
+			source: 'firestore_sync'
+		};
+		
+		global.aedesInstance.publish({
+			topic: 'mobishare/mezzi/aggiornamenti',
+			payload: JSON.stringify(message),
+			qos: 1
+		});
+		
+		console.log(`📤 MQTT: Pubblicato ${changeType} per mezzo ${mezzoId}`);
+		
+	} catch (error) {
+		console.error(`Errore sync ${changeType} veicolo:`, error);
+	}
+}
+
 function setupFirestoreSync() {
 	let ignoreNextUpdate = false;
 	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
 			snapshot.docChanges().forEach((change) => {
-				if (change.type === 'modified') {
-					const mezzo = change.doc.data();
+				const docId = change.doc.id;
+				const mezzoData = change.doc.data();
+				const mezzoId = Number(mezzoData.id); // Usa l'ID numerico dal campo "id"
+				
+				switch (change.type) {
+					case 'added':
+						console.log(`➕ Nuovo mezzo aggiunto: ${mezzoId} (doc: ${docId})`);
+						syncVehicleAddRemove('added', mezzoId, mezzoData);
+						updateMezzoLight(mezzoId, mezzoData.stato || 'Disponibile');
+						break;
 					
-					if (ignoreNextUpdate) {
-						ignoreNextUpdate = false;
-						return;
-					}
+					case 'removed':
+						console.log(`➖ Mezzo rimosso: ${mezzoId} (doc: ${docId})`);
+						syncVehicleAddRemove('removed', mezzoId, mezzoData);
+						break;
 					
-					console.log(`Stato mezzo ${mezzo.id} cambiato: ${mezzo.stato}`);
-					
-					if (global.aedesInstance) {
+					case 'modified':
+						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`);
+						
+						if (ignoreNextUpdate) {
+							ignoreNextUpdate = false;
+							return;
+						}
+						
 						const statoMessage = {
-							mezzoId: Number(mezzo.id),
-							stato: mezzo.stato || 'Disponibile',
-							batteria: mezzo.batteria || 100,
+							mezzoId: mezzoId,
+							stato: mezzoData.stato || 'Disponibile',
+							batteria: mezzoData.batteria || 100,
 							timestamp: new Date().toISOString(),
 							source: 'firestore_sync'
 						};
@@ -202,82 +238,19 @@ function setupFirestoreSync() {
 							retain: true
 						});
 						
-						console.log(`📤 MQTT: Pubblicato aggiornamento per mezzo ${mezzo.id}: ${mezzo.stato}`);
-					}
-					
-					updateMezzoLight(mezzo.id, mezzo.stato);
+						updateMezzoLight(mezzoId, mezzoData.stato);
+						break;
 				}
 			});
 		});
 	
-	console.log('Firestore sync attivato per sincronizzazione luci e MQTT');
+	console.log('Firestore sync attivato per sincronizzazione completa');
 	
 	global.ignoreNextFirestoreUpdate = () => {
 		ignoreNextUpdate = true;
 	};
 }
-/*
-async function updateHueLightsFromBatteries(HUE_USERNAME, HUE_EMULATOR_BASE_URL) {
-	try {
-		const vehicles = await getElectricVehicles();
-		
-		for (let i = 0; i < vehicles.length; i++) {
-			const vehicle = vehicles[i];
-			const lightId = Number(vehicle.id); // Usa l'ID numerico del mezzo come ID luce
-			
-			const mezzoSnap = await admin.firestore()
-				.collection('mezzi')
-				.where('id', '==', Number(vehicle.id))
-				.limit(1)
-				.get();
-			
-			if (mezzoSnap.empty) continue;
-			
-			const mezzo = mezzoSnap.docs[0].data();
-			const stato = mezzo.stato || 'Disponibile';
-			
-			let on = true;
-			let hue = 0;
-			let sat = 0;
-			let alert = "none";
-			
-			// Determina colore in base allo stato
-			if (stato === 'Disponibile') {
-				// Verde per disponibile
-				hue = 25500;
-				sat = 254;
-				
-				// Per mezzi elettrici con batteria scarica, lampeggia arancione
-				if (vehicle.isElettrico && (vehicle.batteria || 0) < 20) {
-					hue = 8000; // Arancione
-					alert = "lselect";
-				}
-			} else if (stato === 'Non disponibile') {
-				// Rosso per non disponibile
-				hue = 0;
-				sat = 254;
-			} else if (stato === 'In uso') {
-				// Blu per in uso
-				hue = 46920;
-				sat = 254;
-			} else {
-				on = false;
-			}
-			
-			await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${lightId}/state`, {
-				on,
-				hue,
-				sat,
-				bri: 254,
-				alert
-			});
-			
-			console.log(`Luce ${lightId} (mezzo ${vehicle.id}) aggiornata: ${stato} - Batteria: ${vehicle.batteria}%`);
-		}
-	} catch (err) {
-		console.error('Errore aggiornamento lampadine:', err.message);
-	}
-}*/
+
 
 module.exports = {
 	generateVehicleLampJSON,
@@ -285,5 +258,6 @@ module.exports = {
 	waitForEmulatorLink,
 	syncAllLights,
 	setupFirestoreSync,
+	syncVehicleAddRemove,
 	HUE_USERNAME
 };
