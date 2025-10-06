@@ -22,9 +22,7 @@ try {
 const aedes = require('aedes')();
 const net = require('net');
 const http = require('http');
-const axios = require('axios');
 const websocketStream = require('websocket-stream');
-const HUE_EMULATOR_BASE_URL = 'http://localhost:8300/api';
 let HUE_USERNAME = null;
 
 const mqttPort = process.env.MQTT_PORT || 1883;
@@ -62,7 +60,7 @@ async function sendCompleteVehicleList() {
 			payload: JSON.stringify(completeListMessage)
 		});
 		
-		console.log(`📤 Sent complete vehicle list with ${vehicles.length} vehicles`);
+		console.log(`📤 Registrati sull'emulatore web: ${vehicles.length} veicoli!`);
 		
 	} catch (error) {
 		console.error('❌ Error sending complete vehicle list:', error);
@@ -70,22 +68,22 @@ async function sendCompleteVehicleList() {
 }
 
 async function startMqttServer() {
-	console.log('Starting MQTT server with optional Hue Emulator support...');
+	console.log('Starting MQTT server...');
 	
 	try {
 		const username = await waitForEmulatorLink(30000); // Timeout 30 secondi, altrimenti solo web
 		if (username) {
 			HUE_USERNAME = username;
-			console.log('✅ Hue Emulator');
+			console.log('✅ Hue Emulator (java) connesso');
 			
 			await generateVehicleLampJSON();
 			setupFirestoreSync();
 			await syncAllLights();
 		} else {
-			console.log('⚠️  Hue Emulator not available - continuing without lights');
+			console.log('⚠️  Hue Emulator not available');
 		}
 	} catch (error) {
-		console.log('⚠️  Hue Emulator initialization failed - continuing without lights:', error.message);
+		console.log('⚠️  Hue Emulator initialization failed', error.message);
 	}
 	
 	global.aedesInstance = aedes;
@@ -106,34 +104,6 @@ async function startMqttServer() {
 	};
 }
 
-async function sendInitialStateToDashboard() {
-	try {
-		const mezziSnap = await admin.firestore().collection('mezzi').get();
-		
-		mezziSnap.forEach(doc => {
-			const mezzo = doc.data();
-			const statoMessage = {
-				mezzoId: Number(mezzo.id),
-				stato: mezzo.stato || 'Disponibile',
-				batteria: mezzo.batteria || null,
-				timestamp: new Date().toISOString(),
-				source: 'initial_sync'
-			};
-			
-			// Invia ogni mezzo individualmente
-			aedes.publish({
-				topic: 'mobishare/mezzi/stato',
-				payload: JSON.stringify(statoMessage)
-			});
-			
-			console.log(`📤 Sent initial state for vehicle ${mezzo.id}: ${mezzo.stato}`);
-		});
-		
-	} catch (error) {
-		console.error('❌ Error sending initial state:', error);
-	}
-}
-
 aedes.on('client', (client) => {
 	console.log('Nuovo client connesso:', {
 		id: client.id,
@@ -141,13 +111,6 @@ aedes.on('client', (client) => {
 		ruolo: client.ruolo || 'non definito',
 		ip: client.conn.remoteAddress
 	});
-	
-	if (client.userId === 'system-dashboard') {
-		console.log('🎯 Dashboard web connessa, invio dati');
-		setTimeout(() => {
-			sendInitialStateToDashboard();
-		}, 1000); //delay per caricare
-	}
 });
 
 aedes.authenticate = async (client, username, password, callback) => {
@@ -159,12 +122,12 @@ aedes.authenticate = async (client, username, password, callback) => {
 		
 		const { success, uid, ruolo } = await verifyMqttAuth(username, password.toString());
 		if (success) {
-			console.log(`✅ Authenticated: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
+			console.log(`✅ Autenticato l'utente: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
 			client.userId = uid;
 			client.ruolo = ruolo;
 			return callback(null, true);
 		} else {
-			console.log(`❌ Authentication failed for user: ${username}`);
+			console.log(`❌ Autenticazione fallita per l'utente: ${username}`);
 			return callback(null, false);
 		}
 	} catch (err) {
@@ -209,12 +172,10 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 		return callback(null, sub);
 	}
 	
-	// Permetti a tutti gli utenti autenticati di sottoscrivere a questi topic
 	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta'].includes(topic)) {
 		return callback(null, sub);
 	}
 	
-	// Solo gestori possono sottoscrivere a questi topic
 	if (['mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null, sub);
@@ -233,12 +194,6 @@ aedes.on('publish', async (packet, client) => {
 		const message = packet.payload.toString();
 		
 		console.log(`🔍 MQTT Message [${topic}]:`, message.substring(0, 100) + '...');
-		
-		if (topic === 'system/request-initial-state') {
-			console.log('🎯 Dashboard richiede stato iniziale');
-			await sendInitialStateToDashboard();
-			return;
-		}
 		
 		if (topic === 'system/request-vehicle-list') {
 			console.log('🎯 Richiesta lista completa veicoli');

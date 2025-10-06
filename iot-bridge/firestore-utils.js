@@ -41,39 +41,6 @@ async function updateVehicleStatus(mezzoId, status) {
 	}
 }
 
-async function getVehicleCount() {
-	try {
-		const snapshot = await admin.firestore().collection('mezzi').get();
-		console.log('numero veicoli:', snapshot.size);
-		return snapshot.size;
-	} catch (err) {
-		console.error('Errore nel recupero dei veicoli:', err);
-		return 0;
-	}
-}
-
-async function getElectricVehicles() {
-	try {
-		const snapshot = await admin.firestore().collection('mezzi').get();
-		const vehicles = [];
-		
-		snapshot.forEach(doc => {
-			const data = doc.data();
-			vehicles.push({
-				id: doc.id,
-				isElettrico: data.isElettrico || false,
-				batteria: data.batteria ?? 0,
-				stato: data.stato || 'Disponibile'
-			});
-		});
-		
-		return vehicles;
-	} catch (err) {
-		console.error('Errore recupero veicoli:', err);
-		return [];
-	}
-}
-
 async function verificaPrenotazione(userId, mezzoId) {
 	try {
 		// Verifica credito utente

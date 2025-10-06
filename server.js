@@ -1931,5 +1931,11 @@ app.post('/create-payment-intent', async (req, res) => {
 });
 
 app.listen(port, () => {
-	console.log(`MobiShare running at http://localhost:${port}`);
+	console.log(`
+	███    ███  ██████  ██████  ██ ███████ ██   ██  █████  ██████  ███████
+	████  ████ ██    ██ ██   ██ ██ ██      ██   ██ ██   ██ ██   ██ ██
+	██ ████ ██ ██    ██ ██████  ██ ███████ ███████ ███████ ██████  █████
+	██  ██  ██ ██    ██ ██   ██ ██      ██ ██   ██ ██   ██ ██   ██ ██
+	██      ██  ██████  ██████  ██ ███████ ██   ██ ██   ██ ██   ██ ███████ `);
+	console.log(`MobiShare is running on http://localhost:${port}`);
 });

@@ -15,16 +15,15 @@ async function registerHueUser() {
 		if (response.data && Array.isArray(response.data)) {
 			const result = response.data[0];
 			if (result.success && result.success.username) {
-				// Assegna alla variabile globale
 				HUE_USERNAME = result.success.username;
-				console.log(`Hue Emulator username registrato: ${HUE_USERNAME}`);
+				console.log(`[Hue Emulator] username registrato: ${HUE_USERNAME}`);
 				return HUE_USERNAME;
 			} else if (result.error && result.error.description) {
-				console.error('Errore registrazione Hue user:', result.error.description);
+				console.error('[Hue Emulator] Errore registrazione Hue user:', result.error.description);
 			}
 		}
 	} catch (err) {
-		console.error('Errore durante registrazione Hue user:', err.message);
+		console.error('[Hue Emulator] Errore durante registrazione Hue user:', err.message);
 	}
 	return null;
 }
@@ -83,16 +82,15 @@ async function generateVehicleLampJSON() {
 		};
 		
 		fs.writeFileSync(filePath, JSON.stringify(hueConfig, null, 2));
-		console.log(`File JSON generato con ${mezziIds.length} luci per ID: [${mezziIds.join(', ')}]: ${filePath}`);
+		console.log(`[Hue Emulator] File JSON generato con ${mezziIds.length} luci per ID: [${mezziIds.join(', ')}]: ${filePath}`);
 		
 	} catch (error) {
-		console.error('Errore nella generazione del JSON luci:', error);
+		console.error('[Hue Emulator] Errore nella generazione del JSON luci:', error);
 	}
 }
 
 async function syncAllLights() {
 	try {
-		console.log('Sincronizzazione completa di tutte le luci...');
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
 		
 		for (const doc of mezziSnap.docs) {
@@ -100,9 +98,9 @@ async function syncAllLights() {
 			const mezzoId = Number(mezzoData.id); // Usa l'ID numerico
 			await updateMezzoLight(mezzoId, mezzoData.stato || 'Disponibile');
 		}
-		console.log('Sincronizzazione completa completata');
+		console.log('[Hue Emulator] Sincronizzazione completa completata');
 	} catch (error) {
-		console.error('Errore nella sincronizzazione completa:', error);
+		console.error('[Hue Emulator] Errore nella sincronizzazione completa:', error);
 	}
 }
 
@@ -110,7 +108,6 @@ async function updateMezzoLight(mezzoId, stato) {
 	if (!HUE_USERNAME) return;
 	
 	try {
-		// Usa l'ID numerico del mezzo come ID luce
 		const lightId = Number(mezzoId);
 		
 		let on = false;
@@ -150,10 +147,10 @@ async function updateMezzoLight(mezzoId, stato) {
 			alert: "none"
 		});
 		
-		console.log(`Luce ${lightId} (mezzo ${mezzoId}) aggiornata: ${stato}`);
+		console.log(`[Hue Emulator] Luce ${lightId} (mezzo ${mezzoId}) aggiornata: ${stato}`);
 		
 	} catch (err) {
-		console.error(`Errore aggiornamento luce per mezzo ${mezzoId}:`, err.message);
+		console.error(`[Hue Emulator] Errore aggiornamento luce per mezzo ${mezzoId}:`, err.message);
 	}
 }
 
@@ -162,7 +159,7 @@ async function waitForEmulatorLink(timeoutMs = 60000, intervalMs = 5000) {
 	while (Date.now() - start < timeoutMs) {
 		const registered = await registerHueUser();
 		if (registered) return true;
-		console.log('Link button non premuto, riprovo tra 5 secondi...');
+		console.log('[Hue Emulator] Link button non premuto, nuovo controllo tra 5 secondi...\n (Premi il tasto di link sullo Hue Emulator.)');
 		await new Promise(r => setTimeout(r, intervalMs));
 	}
 	return false;
@@ -244,13 +241,10 @@ function setupFirestoreSync() {
 			});
 		});
 	
-	console.log('Firestore sync attivato per sincronizzazione completa');
-	
 	global.ignoreNextFirestoreUpdate = () => {
 		ignoreNextUpdate = true;
 	};
 }
-
 
 module.exports = {
 	generateVehicleLampJSON,
@@ -258,6 +252,5 @@ module.exports = {
 	waitForEmulatorLink,
 	syncAllLights,
 	setupFirestoreSync,
-	syncVehicleAddRemove,
 	HUE_USERNAME
 };

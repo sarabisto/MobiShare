@@ -34,7 +34,6 @@ mqttClient.on('connect', () => {
 	], (err) => {
 		if (err) console.error('Errore sottoscrizione:', err);
 		else {
-			requestInitialState();
 			requestCompleteList();
 		}
 	});
@@ -49,15 +48,6 @@ function requestCompleteList() {
 	mqttClient.publish('system/request-vehicle-list', JSON.stringify(request));
 }
 
-function requestInitialState() {
-	const request = {
-		type: 'initial_state_request',
-		timestamp: new Date().toISOString(),
-		source: 'dashboard'
-	};
-	mqttClient.publish('system/request-initial-state', JSON.stringify(request));
-}
-
 mqttClient.on('message', (topic, message) => {
 	console.log(`MQTT messaggio ricevuto su topic: ${topic}`);
 	try {
@@ -65,18 +55,18 @@ mqttClient.on('message', (topic, message) => {
 		
 		switch (topic) {
 			case 'mobishare/mezzi/stato':
-				console.log(`mobishare/mezzi/stato: Dettagli messaggio:`, data);
+				//console.log(`mobishare/mezzi/stato: Dettagli messaggio:`, data);
 				updateVehicleState(data);
 				break;
 			
 			case 'mobishare/mezzi/aggiornamenti':
-				console.log(`mobishare/mezzi/aggiornamenti:`, data);
+				//console.log(`mobishare/mezzi/aggiornamenti:`, data);
 				handleVehicleAddRemove(data);
 				break;
 			
 			case 'mobishare/mezzi/lista_completa':
-				console.log(`mobishare/mezzi/lista_completa: Ricevuti ${data.count} veicoli`);
-				handleCompleteVehicleList(data); // CORREGGI QUI
+				//console.log(`mobishare/mezzi/lista_completa: Ricevuti ${data.count} veicoli`);
+				handleCompleteVehicleList(data);
 				break;
 			
 			default:
@@ -88,7 +78,7 @@ mqttClient.on('message', (topic, message) => {
 });
 
 function handleCompleteVehicleList(data) {
-	console.log(`🔄 Ricevuta lista completa con ${data.vehicles.length} veicoli`);
+	//console.log(`🔄 Ricevuta lista completa con ${data.vehicles.length} veicoli`);
 	vehicles.clear();
 	
 	data.vehicles.forEach(vehicle => {
@@ -111,7 +101,7 @@ async function updateVehicleState(data) {
 	const { mezzoId, stato, batteria } = data;
 	
 	if (!vehicles.has(mezzoId)) {
-		console.log(`➕ Nuovo veicolo rilevato: ${mezzoId}`);
+		//console.log(`➕ Nuovo veicolo rilevato: ${mezzoId}`);
 		vehicles.set(mezzoId, {
 			id: mezzoId,
 			stato: 'sconosciuto',
@@ -136,7 +126,7 @@ async function updateVehicleState(data) {
 	io.emit('vehicle-update', Array.from(vehicles.values()));
 	
 	if (oldState !== stato) {
-		console.log(`🎨 Veicolo ${mezzoId} cambiato: ${oldState} → ${stato}`);
+		console.log(`-Veicolo ${mezzoId} cambiato: ${oldState} → ${stato}`);
 	}
 }
 
@@ -203,7 +193,6 @@ app.set('views', path.join(__dirname, 'views-emulator'));
 
 app.get('/', (req, res) => {
 	res.render('dashboard', {
-		title: 'MobiShare - Vehicle Lights',
 		vehicles: Array.from(vehicles.values())
 	});
 });
@@ -219,7 +208,6 @@ app.post('/mezzo/:id/blocca', (req, res) => {
 		return res.status(400).send('Il mezzo non è nello stato Disponibile');
 	}
 	
-	// Pubblica comando blocco su MQTT
 	const comando = {
 		action: 'blocca',
 		mezzoId: Number(mezzoId),
@@ -240,7 +228,6 @@ app.post('/mezzo/:id/sblocca', (req, res) => {
 		return res.status(400).send('Il mezzo non è nello stato Non disponibile');
 	}
 	
-	// Pubblica comando sblocco su MQTT
 	const comando = {
 		action: 'sblocca',
 		mezzoId: Number(mezzoId),
@@ -262,5 +249,13 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.EMULATOR_PORT || 3001;
 server.listen(PORT, () => {
-	console.log(`🚀 Vehicle Lights Dashboard: http://localhost:${PORT}`);
+	console.log(`
+		███╗   ███╗ ██████╗ ██████╗ ██╗    ███████╗███╗   ███╗██╗   ██╗██╗      █████╗ ████████╗ ██████╗ ██████╗
+		████╗ ████║██╔═══██╗██╔══██╗██║    ██╔════╝████╗ ████║██║   ██║██║     ██╔══██╗╚══██╔══╝██╔═══██╗██╔══██╗
+		██╔████╔██║██║   ██║██████╔╝██║    █████╗  ██╔████╔██║██║   ██║██║     ███████║   ██║   ██║   ██║██████╔╝
+		██║╚██╔╝██║██║   ██║██╔══██╗██║    ██╔══╝  ██║╚██╔╝██║██║   ██║██║     ██╔══██║   ██║   ██║   ██║██╔══██╗
+		██║ ╚═╝ ██║╚██████╔╝██████╗ ██║    ███████╗██║ ╚═╝ ██║╚██████╔╝███████╗██║  ██║   ██║   ╚██████╔╝██║  ██║
+		╚═╝     ╚═╝ ╚═════╝ ╚═╝ ╚═╝ ╚═╝    ╚══════╝╚═╝     ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
+	`);
+	console.log(`Mobishare Web-Emulator running on http://localhost:${PORT}`);
 });
