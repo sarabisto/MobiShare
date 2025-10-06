@@ -16,9 +16,6 @@
                 <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'rate' ? 'active' : '' %>" href="/rate">Tariffe</a>
                 </li>
-                <li class="nav-item item">
-                    <a class="nav-link nav-l <%= currentPage === 'contatti' ? 'active' : '' %>" href="/contatti">Contatti</a>
-                </li>
                 <% if(user && user.ruolo === 'utente') { %>
                     <li class="nav-item item">
                         <a class="nav-link nav-l <%= currentPage === 'shop' ? 'active' : '' %>" href="/shop">Shop</a>
