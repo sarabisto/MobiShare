@@ -12,20 +12,7 @@
 <div class="container recharge-page my-5">
     <h1 class="page-title text-center mb-4">Gestione Credito</h1>
 
-    <!-- Messaggi di successo/errore -->
-    <% if (success) { %>
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <%= success %>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    <% } %>
-
-    <% if (error) { %>
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <%= error %>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    <% } %>
+    <%- include('partials/error-box') %>
 
     <div class="row mb-4 g-4 align-items-stretch">
         <!-- Credito attuale -->
@@ -42,7 +29,6 @@
                 <h2 class="section-title">Ricarica credito</h2>
 
                 <% if (typeof stripeAmount === 'undefined' || stripeAmount === null) { %>
-                    <!-- Form per selezionare l'importo -->
                     <form action="/gestione-credito" method="POST" class="recharge-form">
                         <div class="mb-3">
                             <label for="amount" class="form-label">Importo (€)</label>
@@ -74,7 +60,6 @@
                             <span id="spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                         </button>
 
-                        <!-- Bottone per annullare -->
                         <a href="/gestione-credito" class="btn btn-outline-secondary w-100 mt-2">Annulla</a>
                     </form>
                 <% } %>
@@ -82,7 +67,6 @@
         </div>
     </div>
 
-    <!-- Storico ricariche -->
     <div class="card shadow rounded-4 p-4">
         <h2 class="section-title mb-3">Storico ricariche</h2>
         <% if (ricariche && ricariche.length > 0) { %>

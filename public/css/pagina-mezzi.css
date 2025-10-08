@@ -1,5 +1,5 @@
 body {
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
+    background: #DAE6C4 url('../images/background_navbar.png') no-repeat fixed center center;
     background-size: cover;
     display: flex;
     flex-direction: column;

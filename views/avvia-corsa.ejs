@@ -23,15 +23,8 @@
             Il tuo profilo è <strong>sospeso</strong>. Non puoi iniziare una corsa.
         </div>
     <% } else { %>
-        <% if (error) { %>
-            <div class="alert alert-danger text-center"><%= error %></div>
-        <% } %>
+        <%- include('partials/error-box') %>
 
-        <% if (success) { %>
-            <div class="alert alert-success text-center"><%= success %></div>
-        <% } %>
-
-        <!-- Selezione parcheggio -->
         <form action="/avvia-corsa" method="POST">
             <div class="mb-4">
                 <label for="parcheggio" class="form-label">Seleziona parcheggio</label>

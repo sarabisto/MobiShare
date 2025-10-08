@@ -361,6 +361,11 @@ app.post('/gestione-credito', async (req, res) => {
 			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
 		}
 		
+		if (totaleRicarica > 1000) {
+			req.session.error = 'L\'importo massimo per una ricarica è di €1000';
+			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
+		}
+		
 		let dbRicariche = await admin.firestore().collection('ricariche')
 			.where('userId','==', req.user.uid)
 			.orderBy('data', 'desc')
@@ -391,7 +396,10 @@ app.post('/gestione-credito', async (req, res) => {
 
 // endpoint pagamento Stripe
 app.post('/conferma-ricarica-stripe', async (req, res) => {
-	if (!req.user) return res.status(401).json({ error: 'Utente non autenticato' });
+	if (!req.user) {
+		req.session.error = 'Utente non autenticato';
+		return res.redirect('/gestione-credito');
+	}
 	
 	try {
 		const { amount, paymentIntentId } = req.body;
@@ -412,7 +420,7 @@ app.post('/conferma-ricarica-stripe', async (req, res) => {
 		});
 		
 		req.user.saldo = (req.user.saldo || 0) + totaleRicarica;
-		
+		req.session.success = `Ricarica di €${totaleRicarica} effettuata con successo!`;
 		res.json({
 			success: true,
 			message: 'Ricarica effettuata con successo!',
@@ -421,6 +429,7 @@ app.post('/conferma-ricarica-stripe', async (req, res) => {
 		
 	} catch (error) {
 		console.error('Errore conferma ricarica Stripe:', error);
+		req.session.error = 'Errore durante la conferma della ricarica: ' + error.message;
 		res.status(500).json({ error: 'Errore durante la conferma della ricarica' });
 	}
 });
@@ -760,7 +769,7 @@ app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
 
 
 app.get('/products', (req, res) => {
-	res.render('products', {
+	res.render('mezzi', {
 		title: 'MobiShare - Prodotto',
 		currentPage: 'products'
 	});
@@ -1682,7 +1691,7 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 			req.user.puntiFedelta = puntiPostCorsa;
 		}
 		
-		res.redirect(`/conferma-corsa?rideId=${rideId}`);
+		res.redirect(`/ricevuta-corsa?rideId=${rideId}`);
 		
 	} catch (err) {
 		console.error('Errore nella conferma della corsa:', err);
@@ -1691,7 +1700,7 @@ app.post('/conferma-termine-corsa', async (req, res) => {
 	}
 });
 
-app.get('/conferma-corsa', async (req, res) => {
+app.get('/ricevuta-corsa', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
@@ -1732,7 +1741,7 @@ app.get('/conferma-corsa', async (req, res) => {
 			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : []
 		};
 		
-		res.render('conferma-corsa', {
+		res.render('ricevuta-corsa', {
 			title: 'Corsa Completata - MobiShare',
 			currentPage: null,
 			ride: rideForTemplate,
@@ -1982,7 +1991,8 @@ app.post('/prenota-mezzo', async (req, res) => {
 
 app.post('/create-payment-intent', async (req, res) => {
 	if (!req.user) {
-		return res.status(401).json({ error: 'Utente non autenticato' });
+		req.session.error = 'Utente non autenticato';
+		return res.redirect('/gestione-credito');
 	}
 	
 	try {
@@ -2007,6 +2017,7 @@ app.post('/create-payment-intent', async (req, res) => {
 		});
 	} catch (error) {
 		console.error('Errore creazione Payment Intent:', error);
+		req.session.error = 'Errore nella creazione del pagamento: ' + error.message;
 		res.status(500).json({ error: 'Errore nella creazione del pagamento' });
 	}
 });

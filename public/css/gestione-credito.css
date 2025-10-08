@@ -1,10 +1,14 @@
-body {
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
-    background-size: cover;
+html, body {
+    margin: 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    margin: 0;
     min-height: 100vh;
+    width: 100%;
+    font-family: 'Inter', sans-serif;
+    background: #DAE6C4 url('../images/background_navbar.png') no-repeat center center fixed;
+    background-size: cover;
+    overflow-x: hidden;
 }
 
 .container {
@@ -12,11 +16,11 @@ body {
 }
 
 .page-title {
-    font-family: 'Itim' !important;
+    font-family: 'Itim', cursive;
     font-size: 2.5rem;
     color: #2f4538;
     text-align: center;
-    margin-top: 0.5rem; /* alzato */
+    margin-top: 1.5rem;
 }
 
 .section-title {
@@ -25,8 +29,9 @@ body {
     color: #333;
 }
 
-.card {
-    background-color: #fff;
+.card,
+.card-credit {
+    background-color: rgba(255, 255, 255, 0.9);
     border-radius: 1.3em;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
     padding: 2rem;
@@ -37,10 +42,6 @@ body {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background-color: #fff;
-    border-radius: 1.3em;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-    padding: 2rem;
 }
 
 .recharge-form .form-label {
@@ -85,7 +86,6 @@ body {
 
 .StripeElement {
     box-sizing: border-box;
-    height: 40px;
     padding: 10px 12px;
     border: 1px solid #ced4da;
     border-radius: 4px;
@@ -109,5 +109,9 @@ body {
 @media (max-width: 768px) {
     .credito-amount {
         font-size: 1.6rem;
+    }
+
+    .card, .card-credit {
+        padding: 1.2rem;
     }
 }
