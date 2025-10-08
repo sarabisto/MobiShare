@@ -132,25 +132,8 @@ app.use(session({
 	}
 }));
 
-// Flash message middleware
 app.use((req, res, next) => {
-	res.locals.success = req.session.success;
-	res.locals.error = req.session.error;
-	res.locals.errors = req.session.errors;
-	res.locals.formData = req.session.formData;
-	
-	// Clear flash messages after they've been used
-	delete req.session.success;
-	delete req.session.error;
-	delete req.session.errors;
-	delete req.session.formData;
-	
-	next();
-});
-
-// Middleware to pass Firebase configuration to templates
-app.use((req, res, next) => {
-	// Create a client-side Firebase configuration object from environment variables
+	// Firebase config
 	res.locals.firebaseConfig = {
 		apiKey: process.env.FIREBASE_API_KEY,
 		authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -161,9 +144,14 @@ app.use((req, res, next) => {
 		measurementId: process.env.FIREBASE_MEASUREMENT_ID
 	};
 	
-	if (!process.env.FIREBASE_API_KEY) {
-		console.warn('FIREBASE_API_KEY not found in environment variables. Client-side Firebase will not work correctly.');
-	}
+	// Flash messages
+	res.locals.success = req.session.success;
+	res.locals.error = req.session.error;
+	res.locals.errors = req.session.errors;
+	res.locals.formData = req.session.formData;
+	
+	// Clear flash messages
+	['success', 'error', 'errors', 'formData'].forEach(key => delete req.session[key]);
 	
 	next();
 });
@@ -248,6 +236,52 @@ async function getCollectionData(collectionName) {
 	const snapshot = await admin.firestore().collection(collectionName).get();
 	return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 }
+const db = admin.firestore();
+
+const firestoreHelpers = {
+	getCollection: async (collectionName) => {
+		const snapshot = await db.collection(collectionName).get();
+		return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+	},
+	
+	getDoc: async (collectionName, docId) => {
+		const doc = await db.collection(collectionName).doc(docId).get();
+		return doc.exists ? { id: doc.id, ...doc.data() } : null;
+	},
+	
+	getWhere: async (collectionName, field, operator, value) => {
+		const snapshot = await db.collection(collectionName).where(field, operator, value).get();
+		return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+	},
+	
+	getLastDoc: async (collectionName, orderByField = 'id') => {
+		const snapshot = await db.collection(collectionName)
+			.orderBy(orderByField, 'desc')
+			.limit(1)
+			.get();
+		return snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
+	}
+};
+
+const handleFirestoreOperation = async (operation, collection, conditions, updateData = null) => {
+	switch (operation) {
+		case 'find':
+			const snapshot = await db.collection(collection).where(...conditions).get();
+			return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+			
+		case 'update':
+			const doc = await firestoreHelpers.getWhere(collection, conditions[0], conditions[1], conditions[2]);
+			if (doc.length === 0) throw new Error('Documento non trovato');
+			await db.collection(collection).doc(doc[0].id).update(updateData);
+			return doc[0];
+			
+		case 'delete':
+			const docToDelete = await firestoreHelpers.getWhere(collection, conditions[0], conditions[1], conditions[2]);
+			if (docToDelete.length === 0) throw new Error('Documento non trovato');
+			await db.collection(collection).doc(docToDelete[0].id).delete();
+			return docToDelete[0];
+	}
+};
 
 function isRiepilogoScaduto(riepilogoStartTime) {
 	const now = new Date();
@@ -266,46 +300,43 @@ app.get('/', async (req, res) => {
 	if (req.user == null) {
 		res.redirect('login');
 	} else {
-		
-		try{
-			const mezzi = await getCollectionData('mezzi');
+		try {
+			const [mezzi, parcheggiSnapshot, utentiSospesiSnapshot, tariffeSnapshot, danniSnap] = await Promise.all([
+				firestoreHelpers.getCollection('mezzi'),
+				firestoreHelpers.getCollection('parcheggi'),
+				firestoreHelpers.getWhere('users', 'stato_profilo', '==', 'sospeso'),
+				firestoreHelpers.getCollection('tariffe'),
+				firestoreHelpers.getCollection('danni')
+			]);
 			
-			const parcheggiSnapshot = await admin.firestore().collection('parcheggi').get();
-			const parcheggi = parcheggiSnapshot.docs.map(doc => {
-				const data = doc.data();
-				const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === data.id && m.stato === 'Disponibile').length;
-				return{
-					id: doc.id,
-					...data,
+			const parcheggi = parcheggiSnapshot.map(parcheggio => {
+				const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === parcheggio.id && m.stato === 'Disponibile').length;
+				return {
+					...parcheggio,
 					mezziDisponibili
-				}
+				};
 			});
 			
-			const utentiSospesiSnapshot = await admin.firestore().collection('users').where('stato_profilo', '==', 'sospeso').get();
-			const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+			const numeroUtentiSospesi = utentiSospesiSnapshot.length;
+			const tariffe = tariffeSnapshot;
 			
-			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
-			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
-			
-			const danniSnap = await admin.firestore().collection('danni').get();
-			const danni = danniSnap.docs.map(doc => doc.data());
-			const mezziBatteriaScarica = danni.filter(d => d.tipoDanno && d.tipoDanno.includes('Batteria scarica'));
+			const mezziBatteriaScarica = danniSnap.filter(d => d.tipoDanno && d.tipoDanno.includes('Batteria scarica'));
 			const numeroMezziBatteriaScarica = new Set(mezziBatteriaScarica.map(d => d.mezzoId)).size;
-			const mezziInManutenzione = new Set(danni.map(d => d.mezzoId));
-			const numeroMezziInManutenzione = mezziInManutenzione.size-numeroMezziBatteriaScarica;
+			const mezziInManutenzione = new Set(danniSnap.map(d => d.mezzoId));
+			const numeroMezziInManutenzione = mezziInManutenzione.size - numeroMezziBatteriaScarica;
 			
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
-				numeroUtentiSospesi: numeroUtentiSospesi,
+				numeroUtentiSospesi,
 				parcheggi,
 				tariffe,
 				numeroMezziInManutenzione,
 				numeroMezziBatteriaScarica
 			});
-		}catch (error) {
-			console.error('Errore nel recupero degli utenti sospesi:', error);
-			req.session.error = 'Errore nel recupero degli utenti sospesi';
+		} catch (error) {
+			console.error('Errore nel recupero dei dati:', error);
+			req.session.error = 'Errore nel caricamento della pagina';
 			return res.redirect('/');
 		}
 	}
@@ -322,17 +353,14 @@ app.get('/gestione-credito', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
-		let dbRicariche = admin.firestore().collection('ricariche')
-			.where('userId','==', req.user.uid)
-			.orderBy('data', 'desc')
-			.get();
-		
-		dbRicariche = await dbRicariche;
-		const listaRicariche = dbRicariche.docs.map(doc => ({
-			data: doc.data().data.toDate().toLocaleString('it-IT'),
-			importo: doc.data().importo,
-			metodo: doc.data().metodo || 'Ricarica'
-		}));
+		const ricariche = await firestoreHelpers.getWhere('ricariche', 'userId', '==', req.user.uid);
+		const listaRicariche = ricariche
+			.sort((a, b) => b.data.toDate() - a.data.toDate())
+			.map(doc => ({
+				data: doc.data.toDate().toLocaleString('it-IT'),
+				importo: doc.importo,
+				metodo: doc.metodo || 'Ricarica'
+			}));
 		
 		res.render('gestione-credito', {
 			title: 'Gestione Credito',
@@ -444,21 +472,22 @@ app.get('/profile', (req, res) => {
 		currentPage: 'profile'
 	});
 });
-app.get('/shop', async (req, res) => {
+app.get('/rate', async (req, res) => {
 	try {
-		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
-		const shopItems = shopSnap.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
+		const tariffe = await firestoreHelpers.getCollection('tariffe');
 		
-		res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
-		
+		res.render('rate', {
+			title: 'Tariffe',
+			currentPage: 'rate',
+			tariffe: tariffe
+		});
 	} catch (error) {
-		console.error('Errore nel recupero degli item dello shop:', error);
-		res.status(500).send('Errore nel recupero degli item dello shop');
+		console.error('Errore nel recuperare le tariffe:', error);
+		req.session.error = 'Errore nel recupero delle tariffe';
+		return res.redirect('/rate');
 	}
 });
+
 app.post('/shop/redeem', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
@@ -520,8 +549,6 @@ app.post('/shop/redeem', async (req, res) => {
 		res.status(500).json({ error: 'Errore durante il riscatto' });
 	}
 });
-
-
 
 app.post('/sessionLogin', async (req, res) => {
 	const idToken = req.body.idToken;
@@ -797,18 +824,15 @@ app.get('/rate', async (req, res) => {
 });
 
 app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
-	try{
-		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
-		const utenti = utentiSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
+	try {
+		const utenti = await firestoreHelpers.getWhere('users', 'stato_profilo', '==', 'sospeso');
+		
 		res.render('gestione-utenti-sospesi', {
 			title: 'Gestione Utenti Sospesi',
 			currentPage: 'utenti-sospesi',
-			utenti:utenti,
+			utenti: utenti,
 		});
-	}catch (error) {
+	} catch (error) {
 		console.error('Errore nel recupero degli utenti sospesi:', error);
 		req.session.error = 'Errore nel recupero degli utenti sospesi';
 		return res.redirect('/gestione-utenti-sospesi');
@@ -818,36 +842,30 @@ app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
 app.post('/sblocca-utente', requireGestore, async (req, res) => {
 	const email = req.body.email;
 	try {
-		const utente = await admin.firestore().collection('users').where("email","==",email).get();
-		if(utente.empty){
-			req.session.error = 'Utente non trovato.';
-			return res.redirect('/gestione-utenti-sospesi');
-		}
-		const utenteData = utente.docs[0];
-		await utenteData.ref.update({
+		await handleFirestoreOperation('update', 'users', ['email', '==', email], {
 			stato_profilo: 'attivo'
 		});
 		
 		req.session.success = 'Utente sbloccato con successo.';
 		res.redirect('/gestione-utenti-sospesi');
-	}
-	catch (error) {
+	} catch (error) {
 		console.error('Errore nello sblocco dell\'utente:', error);
-		req.session.error = 'Errore nello sblocco dell\'utente.';
+		req.session.error = error.message || 'Errore nello sblocco dell\'utente.';
 		res.redirect('/gestione-utenti-sospesi');
 	}
 });
 
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
-		const mezzi = await getCollectionData('mezzi');
-		const danni = await getCollectionData('danni');
+		const [mezzi, danni] = await Promise.all([
+			firestoreHelpers.getCollection('mezzi'),
+			firestoreHelpers.getCollection('danni')
+		]);
 		
 		const mezziConDanni = mezzi.map(mezzo => ({
-				...mezzo,
-				danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
-			}))
-			.filter(mezzo => mezzo.danni.length > 0);
+			...mezzo,
+			danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
+		})).filter(mezzo => mezzo.danni.length > 0);
 		
 		res.render('compiti-tecnici', {
 			title: 'Compiti Tecnici',
@@ -867,33 +885,25 @@ app.get('/compiti-tecnici', async (req, res) => {
 
 app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 	try {
-		// Recupera mezzi
-		const mezzi = await getCollectionData('mezzi');
+		const [mezzi, parcheggiSnapshot] = await Promise.all([
+			firestoreHelpers.getCollection('mezzi'),
+			db.collection('parcheggi').orderBy('id').get()
+		]);
 		
-		// Recupera parcheggi
-		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
-		const parcheggi = parcheggiSnapshot.docs.map(doc => {
-			const data = doc.data();
-			return {
-				id: doc.id,
-				...data,
-				mezzi: mezzi.filter(m => m.id_parcheggio === data.id)
-			};
-		});
+		const parcheggi = parcheggiSnapshot.docs.map(doc => ({
+			id: doc.id,
+			...doc.data(),
+			mezzi: mezzi.filter(m => m.id_parcheggio === doc.data().id)
+		}));
 		
 		res.render('stato-parcheggio', {
 			title: 'Stato del Parcheggio',
 			currentPage: null,
 			parcheggi
 		});
-		
 	} catch (error) {
 		console.error('Errore nel recupero dei parcheggi:', error);
-		res.render('stato-parcheggio', {
-			title: 'Stato del Parcheggio',
-			currentPage: null,
-			parcheggi: []
-		});
+		res.render('stato-parcheggio', { title: 'Stato del Parcheggio', currentPage: null, parcheggi: [] });
 	}
 });
 
@@ -1789,45 +1799,28 @@ app.post('/danno-risolto', async (req, res) => {
 
 app.get('/feedback', async(req, res) => {
 	try {
-		// Recupera tutte le corse ordinate per endTime decrescente
-		const ridesSnap = await admin.firestore()
-			.collection('rides')
-			.where('feedback', '!=', null)
-			.orderBy('endTime', 'desc')
-			.get();
+		const rides = await firestoreHelpers.getWhere('rides', 'feedback', '!=', null);
+		rides.sort((a, b) => b.endTime.toDate() - a.endTime.toDate());
 		
-		// Ottieni tutti gli userId unici dai feedback
-		const userIds = Array.from(new Set(
-			ridesSnap.docs
-				.map(doc => doc.data())
-				.filter(data => data.feedback && data.feedback.trim().length > 0)
-				.map(data => data.userId)
-		));
-		
-		// Recupera i nomi degli utenti
+		const userIds = [...new Set(rides.map(ride => ride.userId))];
 		const userDocs = await Promise.all(
-			userIds.map(uid =>
-				admin.firestore().collection('users').doc(uid).get()
-			)
+			userIds.map(uid => firestoreHelpers.getDoc('users', uid))
 		);
+		
 		const userIdToNome = {};
-		userDocs.forEach((doc, i) => {
-			userIdToNome[userIds[i]] = doc.exists ? doc.data().nome : userIds[i];
+		userDocs.forEach((user, i) => {
+			if (user) userIdToNome[userIds[i]] = user.nome || userIds[i];
 		});
 		
-		// Costruisci i feedback con il nome utente
-		const feedbacks = ridesSnap.docs
-			.map(doc => doc.data())
-			.filter(data => data.feedback && data.feedback.trim().length > 0)
-			.map(data => ({
-				nome: userIdToNome[data.userId] || data.userId,
-				testo: data.feedback || '',
-				danni: Array.isArray(data.danni)
-					? data.danni
-					: (typeof data.danni === 'string' && data.danni.length > 0
-						? data.danni.split(',').map(d => d.trim())
-						: []),
-				endTime: data.endTime && data.endTime.toDate ? data.endTime.toDate().toLocaleString('it-IT') : ''
+		const feedbacks = rides
+			.filter(ride => ride.feedback && ride.feedback.trim().length > 0)
+			.map(ride => ({
+				nome: userIdToNome[ride.userId] || ride.userId,
+				testo: ride.feedback,
+				danni: Array.isArray(ride.danni) ? ride.danni :
+					(typeof ride.danni === 'string' && ride.danni.length > 0 ?
+						ride.danni.split(',').map(d => d.trim()) : []),
+				endTime: ride.endTime.toDate().toLocaleString('it-IT')
 			}));
 		
 		res.render('feedback', {

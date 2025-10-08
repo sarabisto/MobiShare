@@ -1,12 +1,9 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
 <link rel="stylesheet" href="/css/index.css">
-<link rel="stylesheet" href="/css/index-gestore.css">
-<div class="full-page-background">
-    <img src="/images/bike_image.png" alt="Mobilità urbana condivisa" class="background-image">
-</div>
-<div class=" container-home">
-    <div class="container container-utente mt-4">
+
+<div class="container-home">
+    <div class="container">
         <% if (user.ruolo === 'utente' ) { %>
             <div class="row">
                 <div class="col-lg-12">
@@ -17,11 +14,11 @@
                 <div class="col-lg-12">
                 </div>
             </div>
-            <div class="div-1">
-                <div class="card col-md-12 custom-card-utente">
+            <div class="row">
+                <div class="card col-md-10 offset-md-1 custom-card-utente">
                     <div class="card-body p-0">
                         <div class="row g-0 row-credito">
-                            <div class="col-md-6 bordo">
+                            <div class="col-md-6 p-4 bordo">
                                 <div class="credito-box">
                                     <i class="fs-1 text-primary mb-3"></i>
                                     <h3 class="box">Credito attuale: <%= user.saldo %>€</h3>
@@ -123,31 +120,23 @@
                     </div>
                 </div>
             </div>
-            <div class="row mt-5 justify-content-center">
-                <div class="card col-md-12 custom-card-2 gran-box-2">
+            <div class="row mt-5">
+                <div class="card col-md-10 offset-md-1 custom-card-2">
                     <div class="card-body card-body-utente p-0">
-                        <div class="row row-2 g-0" style="height: 100%;">
-                            <div class="col-md-6 d-flex flex-column p-4 bordo">
-                                <div>
-                                    <i class="fs-1 text-primary mb-3"></i>
-                                    <h3>Punti fedeltà:</h3>
-                                    <div class="col-sm-8 value">
-                                        <%= user.puntiFedelta || 0 %>
-                                    </div>
-                                </div>
+                        <div class="row row-2 g-0">
+                            <div class="col-md-6 p-4 bordo d-flex align-items-center justify-content-between">
+                                <h3 class="mb-0">Punti fedeltà:</h3>
+                                <div class="value"><%= user.puntiFedelta || 0 %></div>
                             </div>
-                            <div class="col-md-6 p-4" style="height: 100%;">
-                                <i class="fs-1 text-primary mb-3"></i>
-                                <h3>Status:</h3>
-                                <div class="col-sm-8 value">
-                                    <%= user.stato_profilo || 'N/A' %>
-                                </div>
+                            <div class="col-md-6 p-4 d-flex align-items-center justify-content-between">
+                                <h3 class="mb-0">Status:</h3>
+                                <div class="value"><%= user.stato_profilo || 'N/A' %></div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-        <% } else if (user.ruolo === 'gestore' ) { %>
+    <% } else if (user.ruolo === 'gestore' ) { %>
             <h1 class="page-title text-center mb-5">Dashboard Gestore</h1>
             <div class="dashboard-gestore d-flex flex-wrap justify-content-center gap-4">
                 <div class="dashboard-card">
@@ -166,22 +155,18 @@
                 </div>
             </div>
             <div class="mt-5 div-cards">
-
-                <!-- Box 1 -->
                 <a href="/gestione-utenti-sospesi" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>
                         <h3>Gestione utenti sospesi</h3>
                     </div>
                 </a>
-                <!-- Box 2 -->
                 <a href="/stato-parcheggio" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>
                         <h3>Gestione parcheggi</h3>
                     </div>
                 </a>
-                <!-- Box 3 -->
                 <a href="/compiti-tecnici" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>

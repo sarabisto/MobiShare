@@ -6,10 +6,6 @@
     --soft: #f8fafc;
 }
 
-html, body {
-    height: 100%;
-}
-
 body {
     font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
     color: var(--fg);

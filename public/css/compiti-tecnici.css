@@ -1,14 +1,3 @@
-html, body {
-    height: 100%;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
-    background-size: cover;
-    font-family: 'Inter', sans-serif;
-    min-height: 100vh;
-}
-
 main {
     flex: 1;
 }
