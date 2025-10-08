@@ -323,7 +323,8 @@ app.get('/', async (req, res) => {
 				parcheggi,
 				tariffe,
 				numeroMezziInManutenzione,
-				numeroMezziBatteriaScarica
+				numeroMezziBatteriaScarica,
+				stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 			});
 		} catch (error) {
 			console.error('Errore nel recupero dei dati:', error);
