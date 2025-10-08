@@ -1,27 +1,28 @@
-.button-gestore{
+.button-gestore {
     height: 50px;
     width: 200px;
-    background-color:#aac994;
+    background-color: #aac994;
     color: black;
     border-color: #aac994;
 }
 
-.boxes{
+.boxes {
     height: 100%;
 }
+
 .custom-card {
-    max-width: 1050px; /* Limita la larghezza massima */
+    max-width: 1050px;
     border-radius: 8px;
     max-height: 300px;
     height: 100%;
     background-color: rgba(255, 255, 255) !important;
 }
 
-.div-dashboard-gestore{
+.div-dashboard-gestore {
     justify-items: center;
 }
 
-.card-box{
+.card-box {
     background-color: rgba(255, 255, 255) !important;
     height: 9em;
     align-content: center;
@@ -30,17 +31,16 @@
     width: 20em;
 }
 
-.div-cards{
+.div-cards {
     width: 1050px;
     display: flex;
     gap: 1rem; /* Spaziatura tra le card */
-    justify-content: center; /* Centra le card orizzontalmente */
-    flex-wrap: wrap; 
+    flex-wrap: wrap;
     justify-self: center;
     justify-content: space-between;
 }
 
-.link-box{
+.link-box {
     text-decoration: none;
     color: black;
     padding: 0;
@@ -63,7 +63,7 @@
     padding: 2rem;
     width: 250px;
     text-align: center;
-    box-shadow: 0 6px 12px rgba(0,0,0,0.1);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
     transition: transform 0.2s ease;
 }
 

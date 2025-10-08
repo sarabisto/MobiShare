@@ -1,19 +1,19 @@
-body{
+body {
     display: flex;
     flex-direction: column;
     height: 100vh;
     margin: 0;
 }
 
-.testo{
+.testo {
     font-family: "Itim", sans-serif;
 }
 
-.container{
+.container {
     flex: 1;
 }
 
-.container-utente{
+.container-utente {
     margin-top: 5em !important;
     margin-bottom: 5em !important;
 }
@@ -27,16 +27,17 @@ body{
     font-family: "Itim", sans-serif;
 }
 
-.testo{
-    margin-left: 400px !important; 
+.testo {
+    margin-left: 400px !important;
 }
 
 .background-image {
     width: 100%;
     height: 100%;
     object-fit: cover;
-   
+
 }
+
 .full-page-background {
     position: fixed;
     top: 0;
@@ -46,7 +47,8 @@ body{
     z-index: -1;
     overflow: hidden;
 }
-.card {   
+
+.card {
     background-color: rgba(255, 255, 255);
     border-radius: 10px;
     height: 100px;
@@ -54,14 +56,14 @@ body{
 
 .custom-card-utente {
     background-color: rgba(255, 255, 255);
-    height: 400px; 
-    max-width: 1050px; 
+    height: 400px;
+    max-width: 1050px;
     border-radius: 8px;
     max-height: 300px;
 }
 
 .btn-verde {
-    background-color:#aac994;
+    background-color: #aac994;
     color: white;
     border: none;
     padding: 8px 16px;
@@ -69,15 +71,15 @@ body{
     transition: background-color 0.3s;
     margin-top: 10%;
 }
-  
+
 .btn-verde:hover {
     background-color: #aac994;
 }
 
-.button-utente{
+.button-utente {
     height: 50px;
     width: 150px;
-    background-color:#93BD9A;
+    background-color: #93BD9A;
     border-color: #93BD9A;
     color: black;
     font-family: "Inter";
@@ -85,71 +87,75 @@ body{
 }
 
 .box {
-    padding: 20px 0;     /* Spaziatura verticale */
+    padding: 20px 0; /* Spaziatura verticale */
 }
 
 .custom-card-2 {
     background-color: rgba(255, 255, 255);
     border-radius: 10px;
     transition: height 0.3s ease; /* Animazione fluida */
-    max-width: 1050px; 
+    max-width: 1050px;
 }
-.bordo{
+
+.bordo {
     border-right: 1px solid #dee2e6;
     height: 100%;
 }
 
-.gran-box-2{
+.gran-box-2 {
 
-    height: auto; 
+    height: auto;
     min-height: 150px;
 }
 
-.credito-box{
+.credito-box {
     width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
 }
 
-.corsa-box{
+.corsa-box {
     width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
 }
 
-.div-1{
+.div-1 {
     justify-items: center;
 }
 
-.card-body-utente{
+.card-body-utente {
     align-content: center
 }
 
-.row-credito{
+.row-credito {
     height: 100%;
 }
 
-.row-2{
+.row-2 {
     height: 100%;
 }
 
-.div-map{
-    height: 100%;   
+.div-map {
+    height: 100%;
 }
 
 .map-container {
-    width: 100%; height: 100%; border-radius: 8px; overflow: hidden;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    overflow: hidden;
 }
 
-.frame-map{
+.frame-map {
     width: 100%;
     height: 100%;
     border: 0;
 }
 
-.value{
+.value {
     font-family: "Inter", sans-serif;
     font-size: 1.2em;
 }

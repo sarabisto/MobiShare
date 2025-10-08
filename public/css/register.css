@@ -1,4 +1,4 @@
-body{
+body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     background: url('../images/Background.png') no-repeat center center fixed;
     background-size: cover;
@@ -37,7 +37,7 @@ body{
     font-size: 5rem;
     font-weight: 500;
     font-family: 'Itim';
-    color:#000;
+    color: #000;
     margin-bottom: 0.5rem;
 }
 
@@ -45,7 +45,7 @@ body{
     font-size: 2rem;
     font-family: 'Itim';
     font-weight: 400;
-    color:#000;
+    color: #000;
 }
 
 .register-form-container {

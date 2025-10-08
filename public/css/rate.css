@@ -1,18 +1,17 @@
-body{
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
+body {
     background-size: cover;
     display: flex;
     flex-direction: column;
     height: 100vh;
     margin: 0;
-    background-color: #DAE6C4;
+    background: #DAE6C4 url('../images/background_navbar.png') no-repeat fixed center center;
 }
 
 .page-title {
     font-family: 'Itim', cursive;
     font-size: 2.5rem;
     color: #2f4538;
-    margin-top:1.5rem;
+    margin-top: 1.5rem;
 }
 
 .itim-regular {
@@ -28,27 +27,25 @@ body{
     font-style: normal;
 }
 
-.container{
+.container {
     flex: 1;
 }
 
-
-.container-rates{
+.container-rates {
     display: flex;
     justify-content: space-around;
     align-items: center;
     flex-direction: row;
-
 }
 
-.rates{
+.rates {
     display: flex;
     flex-direction: column;
-    width: 15rem; 
-    height: 23rem; 
-    background-color: white; 
-    border-radius: 1em; 
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); 
+    width: 15rem;
+    height: 23rem;
+    background-color: white;
+    border-radius: 1em;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
     transition: transform 0.2s ease;
 }
 
@@ -56,36 +53,36 @@ body{
     transform: scale(1.03);
 }
 
-.rate-title{
+.rate-title {
     font-size: 1.5rem;
     font-family: 'Itim';
-    color:#000;
+    color: #000;
     margin-left: 1rem;
     margin-right: 1rem;
     text-align: center;
-    margin-top:2rem;
+    margin-top: 2rem;
 }
 
-.rate-list{
+.rate-list {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     height: 100%;
-    padding: 1rem; 
-    gap: 1rem; 
-    
+    padding: 1rem;
+    gap: 1rem;
+
 }
 
-.rate-item{
-    list-style: none; 
-    padding: 1em; 
-    margin: 0; 
+.rate-item {
+    list-style: none;
+    padding: 1em;
+    margin: 0;
     text-align: center;
     font-family: "Inter", sans-serif;
 }
 
-.rate-body{
+.rate-body {
     margin-top: auto;
     margin-bottom: auto;
 }

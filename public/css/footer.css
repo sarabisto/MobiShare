@@ -1,31 +1,31 @@
 .footer {
     background-color: #DAE6C4 !important;
-  border-top: 1px solid #ddd;
-  padding-bottom: 60px; /* spazio extra dal basso */
+    border-top: 1px solid #ddd;
+    padding-bottom: 60px;
 }
 
 .footer-container {
-  max-width: 900px; /* centra meglio il contenuto */
-  margin: 0 auto;
+    max-width: 900px;
+    margin: 0 auto;
 }
 
 .logo-brand {
-  max-width: 160px;
+    max-width: 160px;
 }
 
 .footer a {
-  font-size: 0.95rem;
-  color: #555;
+    font-size: 0.95rem;
+    color: #555;
 }
 
 .footer a:hover {
-  color: #000;
-  text-decoration: underline;
+    color: #000;
+    text-decoration: underline;
 }
 
 .footer .icone {
-  font-size: 20px;
-  color: #333;
+    font-size: 20px;
+    color: #333;
 }
 
 

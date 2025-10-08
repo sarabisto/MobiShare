@@ -1,13 +1,14 @@
 body {
     background: url('../images/background_navbar.png') no-repeat center center fixed;
     background-size: cover;
-    display:flex;
+    display: flex;
     flex-direction: column;
-    height:100vh;
+    height: 100vh;
     margin: 0;
 }
-.container{
-    flex:1;
+
+.container {
+    flex: 1;
 }
 
 .prodotti-title {

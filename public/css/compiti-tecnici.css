@@ -5,9 +5,6 @@ html, body {
     flex-direction: column;
     background: url('../images/background_navbar.png') no-repeat center center fixed;
     background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-attachment: fixed;
     font-family: 'Inter', sans-serif;
     min-height: 100vh;
 }
