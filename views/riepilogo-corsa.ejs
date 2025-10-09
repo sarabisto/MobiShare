@@ -1,23 +1,10 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
-<link rel="stylesheet" href="/css/avvia-corsa.css">
 
 <style>
     .ride-detail-card {
         border-radius: 12px;
         box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    }
-    .badge-danno {
-        background-color: #ffe8e8;
-        color: #d32f2f;
-        padding: 5px 10px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-    }
-    .alert-success {
-        background-color: #e6f9ec;
-        color: #155724;
-        border: 1px solid #c3e6cb;
     }
     .ricarica-input {
         font-size: 1.2rem;
@@ -43,27 +30,42 @@
 <main class="container mt-4 mb-5">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <!-- Timer di Scadenza -->
-            <% if (ride.minutiRimanenti > 0 && ride.importoRimanente > 0) { %>
-                <div class="alert timer-warning mb-4" id="timerAlert">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h5 class="alert-heading mb-1"><i class="fas fa-clock me-2"></i>Tempo rimanente per il pagamento</h5>
-                            <p class="mb-0" id="timerText"><%= ride.minutiRimanenti %> minuti rimanenti</p>
-                        </div>
-                        <div class="text-end">
+            <div class="alert <%= ride.minutiRimanenti > 15 ? 'timer-warning' : (ride.minutiRimanenti > 5 ? 'alert-warning' : 'alert-danger') %> mb-4" id="timerAlert">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="alert-heading mb-1">
+                            <i class="fas fa-clock me-2"></i>
+                            <% if (ride.importoRimanente > 0) { %>
+                                Tempo rimanente per il pagamento
+                            <% } else { %>
+                                Tempo rimanente per terminare la corsa
+                            <% } %>
+                        </h5>
+                        <p class="mb-0" id="timerText">
+                            <%= ride.minutiRimanenti %> minuti rimanenti
+                            <% if (ride.importoRimanente <= 0) { %>
+                                - <strong>Il sistema addebiterà automaticamente al termine del tempo</strong>
+                            <% } %>
+                        </p>
+                    </div>
+                    <div class="text-end">
+                        <% if (ride.importoRimanente > 0) { %>
                             <h4 class="text-danger mb-0" id="importoRimanenteDisplay">€ <%= ride.importoRimanente.toFixed(2) %></h4>
                             <small class="text-muted">Importo da pagare</small>
-                        </div>
-                    </div>
-                    <div class="progress mt-2" style="height: 8px;">
-                        <div id="timerProgress"
-                             class="progress-bar <%= ride.minutiRimanenti > 15 ? 'bg-warning' : 'bg-danger' %>"
-                             style="width: <%= (ride.minutiRimanenti / 60) * 100 %>%">
-                        </div>
+                        <% } else { %>
+                            <h4 class="text-success mb-0">€ <%= ride.costo.toFixed(2) %></h4>
+                            <small class="text-muted">Verrai addebitato automaticamente</small>
+                        <% } %>
                     </div>
                 </div>
-            <% } %>
+
+                <div class="progress mt-2" style="height: 8px;">
+                    <div id="timerProgress"
+                         class="progress-bar <%= ride.minutiRimanenti > 15 ? 'bg-success' : (ride.minutiRimanenti > 5 ? 'bg-warning' : 'bg-danger') %>"
+                         style="width: <%= (ride.minutiRimanenti / 30) * 100 %>%">
+                    </div>
+                </div>
+            </div>
 
             <div class="card ride-detail-card mb-4">
                 <div class="card-header">
@@ -88,13 +90,22 @@
                         <div class="mb-3">
                             <label for="parcheggioArrivo" class="form-label fw-bold">Parcheggio di arrivo</label>
                             <select id="parcheggioArrivoSelect" name="parcheggioArrivo" class="form-select" required>
-                                <option value="">Seleziona un parcheggio...</option>
+                                <%
+                                const parcheggioRandom = parcheggi.length > 0 ? parcheggi[Math.floor(Math.random() * parcheggi.length)] : null;
+                                const parcheggioSelezionatoId = ride.parcheggioArrivoId || (parcheggioRandom ? parcheggioRandom.id : '');
+                                %>
+
                                 <% parcheggi.forEach(function(p){ %>
-                                    <option value="<%= p.id %>" <%= (ride.parcheggioArrivoId === p.id ? 'selected' : '') %>>
+                                    <option value="<%= p.id %>"
+                                            <%= (parcheggioSelezionatoId === p.id ? 'selected' : '') %>>
                                         <%= p.nome %> – <%= p.via %>
                                     </option>
                                 <% }) %>
                             </select>
+                            <div class="form-text">
+                                <i class="fas fa-random me-1"></i>
+                                Il mezzo verrà restituito al parcheggio più vicino automaticamente.
+                            </div>
                         </div>
 
                         <% if (isMezzoElettrico) { %>
@@ -429,38 +440,58 @@
 <% } %>
 
 <script>
-	// Timer Countdown
-    <% if (ride.devePagare) { %>
-	let minutiRimanenti = <%= ride.minutiRimanenti %>;
-	const timerInterval = setInterval(updateTimer, 60000); // Aggiorna ogni minuto
+	const endTime = new Date('<%= ride.endTimeISO %>');
+	const totaleSecondiOriginali = 20 * 60;
+	const timerAlert = document.getElementById('timerAlert');
+	const timerTextEl = document.getElementById('timerText');
+	const timerProgress = document.getElementById('timerProgress');
 
 	function updateTimer() {
-		minutiRimanenti--;
+		const now = new Date();
+		let totaleSecondiRimanenti = Math.floor((endTime - now) / 1000);
 
-		if (minutiRimanenti <= 0) {
-			clearInterval(timerInterval);
-			document.getElementById('timerText').textContent = 'TEMPO SCADUTO!';
-			document.getElementById('timerProgress').style.width = '0%';
-			document.getElementById('timerAlert').classList.remove('timer-warning');
-			document.getElementById('timerAlert').classList.add('timer-danger');
+		if (totaleSecondiRimanenti <= 0) {
+			timerTextEl.textContent = 'TEMPO SCADUTO! Reindirizzamento...';
+			timerProgress.style.width = '0%';
+			timerAlert.classList.remove('timer-warning', 'alert-warning');
+			timerAlert.classList.add('alert-danger');
 
 			setTimeout(() => {
-				window.location.reload();
-			}, 3000);
-		} else {
-			document.getElementById('timerText').textContent = minutiRimanenti + ' minuti rimanenti';
-			const percentuale = (minutiRimanenti / 60) * 100;
-			document.getElementById('timerProgress').style.width = percentuale + '%';
+				document.getElementById('riepilogoForm').submit();
+			}, 2000);
+			clearInterval(timerInterval);
+			return;
+		}
 
-			if (minutiRimanenti <= 15) {
-				document.getElementById('timerProgress').classList.remove('bg-warning');
-				document.getElementById('timerProgress').classList.add('bg-danger');
-			}
+		const minuti = Math.floor(totaleSecondiRimanenti / 60);
+		const secondi = totaleSecondiRimanenti % 60;
+		let timerText = `${minuti}:${secondi.toString().padStart(2, '0')} minuti rimanenti`;
+
+		if (<%= ride.importoRimanente %> <= 0) {
+			timerText += ' - Il sistema addebiterà automaticamente al termine del tempo';
+		}
+		timerTextEl.textContent = timerText;
+
+		const percentuale = (totaleSecondiRimanenti / totaleSecondiOriginali) * 100;
+		timerProgress.style.width = percentuale + '%';
+
+		timerProgress.classList.remove('bg-success', 'bg-warning', 'bg-danger');
+		timerAlert.classList.remove('timer-warning', 'alert-warning', 'alert-danger');
+
+		if (totaleSecondiRimanenti > 15 * 60) {
+			timerProgress.classList.add('bg-success');
+			timerAlert.classList.add('timer-warning');
+		} else if (totaleSecondiRimanenti > 5 * 60) {
+			timerProgress.classList.add('bg-warning');
+			timerAlert.classList.add('alert-warning');
+		} else {
+			timerProgress.classList.add('bg-danger');
+			timerAlert.classList.add('alert-danger');
 		}
 	}
 
+	const timerInterval = setInterval(updateTimer, 1000);
 	updateTimer();
-    <% } %>
 
 	const dannoAltroToggle = document.getElementById('dannoAltroToggle');
 	const dannoAltroInput = document.getElementById('dannoAltroInput');
@@ -471,7 +502,6 @@
 		});
 	}
 
-	// Aggiorna info parcheggio arrivo
 	const selectArrivo = document.getElementById('parcheggioArrivoSelect');
 	const infoArrivo = document.getElementById('infoParcheggioArrivo');
 	if (selectArrivo && infoArrivo) {
@@ -479,13 +509,11 @@
 			const selectedOption = selectArrivo.options[selectArrivo.selectedIndex];
 			infoArrivo.textContent = selectedOption.text;
 		});
-		// Imposta valore iniziale
 		if (selectArrivo.selectedIndex > 0) {
 			infoArrivo.textContent = selectArrivo.options[selectArrivo.selectedIndex].text;
 		}
 	}
 
-	// Validazione importo ricarica
 	const importoInput = document.getElementById('importoRicaricaStripe');
 	if (importoInput) {
 		importoInput.addEventListener('change', function() {

@@ -22,15 +22,7 @@
     margin-bottom: 1rem;
 }
 
-.badge-punti {
-    background: linear-gradient(135deg, #ff6b6b, #ee5a24);
-    color: white;
-    padding: 8px 15px;
-    border-radius: 20px;
-    font-size: 0.9rem;
-}
-
-.badge-costo {
+.badge {
     background: linear-gradient(135deg, #DAE6C4, #5a8f6a);
     color: white;
     padding: 8px 15px;
