@@ -190,9 +190,7 @@ async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
 	}
 }
 
-function setupFirestoreSync() {
-	let ignoreNextUpdate = false;
-	
+function setupFirestoreSync() {	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
 			snapshot.docChanges().forEach((change) => {
@@ -215,11 +213,6 @@ function setupFirestoreSync() {
 					case 'modified':
 						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`);
 						
-						if (ignoreNextUpdate) {
-							ignoreNextUpdate = false;
-							return;
-						}
-						
 						const statoMessage = {
 							mezzoId: mezzoId,
 							stato: mezzoData.stato || 'Disponibile',
@@ -240,10 +233,6 @@ function setupFirestoreSync() {
 				}
 			});
 		});
-	
-	global.ignoreNextFirestoreUpdate = () => {
-		ignoreNextUpdate = true;
-	};
 }
 
 module.exports = {
