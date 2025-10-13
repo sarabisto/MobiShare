@@ -12,6 +12,12 @@ const SYSTEM_ACCOUNTS = {
 		password: process.env.MQTT_EMULATOR_PASSWORD || 'emulator123',
 		userId: 'system-emulator',
 		ruolo: 'server'
+	},
+	arduino: {
+		username: 'arduino',
+		password: process.env.MQTT_ARDUINO_PASSWORD || 'arduino123',
+		userId: 'system-arduino',
+		ruolo: 'device'
 	}
 };
 

@@ -143,7 +143,7 @@ aedes.authorizePublish = (client, packet, callback) => {
 	
 	const topic = packet.topic;
 	
-	if (client.ruolo === 'server') {
+	if (client.ruolo === 'server' || client.ruolo === 'device') {
 		return callback(null);
 	}
 	
@@ -168,7 +168,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 	
 	const topic = sub.topic;
 	
-	if (client.ruolo === 'server') {
+	if (client.ruolo === 'server' || client.ruolo === 'device') {
 		return callback(null, sub);
 	}
 	
