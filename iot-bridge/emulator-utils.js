@@ -196,7 +196,7 @@ function setupFirestoreSync() {
 			snapshot.docChanges().forEach((change) => {
 				const docId = change.doc.id;
 				const mezzoData = change.doc.data();
-				const mezzoId = Number(mezzoData.id); // Usa l'ID numerico dal campo "id"
+				const mezzoId = Number(mezzoData.id);
 				
 				switch (change.type) {
 					case 'added':

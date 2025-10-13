@@ -229,6 +229,7 @@ void processaListaMezzi(const char* jsonMessage) {
 }
 
 // ======= CONTROLLO DISPONIBILITÀ =======
+// ======= CONTROLLO DISPONIBILITÀ =======
 void controllaMezziDisponibili(JsonArray vehicles) {
   int disponibili = 0, inUso = 0, nonDisp = 0;
 
@@ -245,6 +246,7 @@ void controllaMezziDisponibili(JsonArray vehicles) {
   Serial.printf("   ⚫ Non disponibili: %d\n\n", nonDisp);
 }
 
+// ======= GESTIONE STATO SINGOLO =======
 // ======= GESTIONE STATO SINGOLO =======
 void processaStatoMezzo(const char* jsonMessage) {
   StaticJsonDocument<512> doc;
@@ -327,6 +329,7 @@ bool connectMQTT() {
 }
 
 // ======= CONNESSIONE WiFi =======
+// ======= CONNESSIONE WiFi =======
 void setupWiFi() {
   Serial.printf("🔌 Connessione a WiFi '%s'...\n", ssid);
   WiFi.begin(ssid, password);
@@ -344,6 +347,7 @@ void setupWiFi() {
     Serial.println("\n❌ WiFi non connesso, ritento...");
 }
 
+// ======= SETUP =======
 // ======= SETUP =======
 void setup() {
   Serial.begin(115200);
@@ -382,6 +386,7 @@ void setup() {
   connectMQTT();
 }
 
+// ======= LOOP PRINCIPALE =======
 // ======= LOOP PRINCIPALE =======
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {
