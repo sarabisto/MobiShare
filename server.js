@@ -323,7 +323,8 @@ app.get('/', async (req, res) => {
 				parcheggi,
 				tariffe,
 				numeroMezziInManutenzione,
-				numeroMezziBatteriaScarica
+				numeroMezziBatteriaScarica,
+				stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 			});
 		} catch (error) {
 			console.error('Errore nel recupero dei dati:', error);
@@ -1323,15 +1324,8 @@ app.post('/termina-corsa', async (req, res) => {
 		const endTime = new Date();
 		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
 		
-		const tipoMezzo = corsaAttiva.mezzoTipo.toLowerCase();
-		const mezzoNormalizzato = {
-			'bici': 'Bicicletta',
-			'bicicletta elettrica': 'Bicicletta elettrica',
-			'monopattino elettrico': 'Monopattino elettrico'
-		}[tipoMezzo] || corsaAttiva.mezzoTipo;
-		
 		const [tariffe, mezzi] = await Promise.all([
-			firestoreHelpers.getWhere('tariffe', 'mezzo', '==', mezzoNormalizzato),
+			firestoreHelpers.getWhere('tariffe', 'mezzo', '==', corsaAttiva.mezzoTipo),
 			firestoreHelpers.getWhere('mezzi', 'id', '==', corsaAttiva.mezzoId)
 		]);
 		
@@ -1349,15 +1343,13 @@ app.post('/termina-corsa', async (req, res) => {
 		let nuovaBatteria = null;
 		if (mezzi.length > 0) {
 			const mezzo = mezzi[0];
-			const mezzoTipo = mezzo.tipo?.toLowerCase() || '';
-			if (typeof mezzo.batteria === 'number') {
+			if (typeof mezzo.batteria === 'number' && mezzo.isElettrico) {
 				let consumo = 0;
-				if (mezzoTipo.includes('monopattino elettrico')) {
-					consumo = Math.ceil(durataMinuti);
-				} else if (mezzoTipo.includes('bicicletta elettrica')) {
-					consumo = Math.ceil(durataMinuti / 2);
+				if (mezzo.tipo.includes('Monopattino')) {
+					consumo = Math.ceil(durataMinuti); // 1% al minuto
+				} else if (mezzo.tipo.includes('Bicicletta')) {
+					consumo = Math.ceil(durataMinuti / 2); // 0.5% al minuto
 				}
-				
 				nuovaBatteria = Math.max(0, mezzo.batteria - consumo);
 			}
 		}
@@ -1373,7 +1365,7 @@ app.post('/termina-corsa', async (req, res) => {
 		}
 		
 		const updatePromises = [
-			db.collection('rides').doc(rideAttiva.id).update({
+			await db.collection('rides').doc(rideAttiva.id).update({
 				endTime: admin.firestore.FieldValue.serverTimestamp(),
 				status: 'in_riepilogo',
 				costo: costo,
@@ -1401,11 +1393,87 @@ app.post('/termina-corsa', async (req, res) => {
 	}
 });
 
+async function gestisciScadenzaCorsa(rideId) {
+	try {
+		const rideData = await firestoreHelpers.getDoc('rides', rideId);
+		
+		if (!rideData || rideData.status !== 'in_riepilogo') {
+			return;
+		}
+		const user = await firestoreHelpers.getDoc('users', rideData.userId);
+		const costo = rideData.costo || 0;
+		const saldoUtente = user?.saldo || 0;
+		console.log(`entro gestione scadenza corsa per rideId ${rideId}, userId ${rideData.userId}, costo ${costo}, saldoUtente ${saldoUtente}`);
+		
+		const tuttiParcheggi = await firestoreHelpers.getCollection('parcheggi');
+		const parcheggioRandom = tuttiParcheggi.length > 0
+			? tuttiParcheggi[Math.floor(Math.random() * tuttiParcheggi.length)].id
+			: rideData.parcheggioPartenza;
+		
+		console.log(`Assegnato parcheggio random: ${parcheggioRandom} per mezzo ${rideData.mezzoId}`);
+		
+		if (saldoUtente >= costo) {
+			const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
+			const puntiGuadagnati = rideData.puntiCorsa || 0;
+			const puntiPostCorsa = Number(((user?.puntiFedelta || 0) + puntiGuadagnati).toFixed(2));
+			
+			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
+				saldo: saldoPostCorsa,
+				puntiFedelta: puntiPostCorsa,
+				ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			await db.collection('rides').doc(rideId).update({
+				status: 'completata_automatica',
+				parcheggioArrivo: parcheggioRandom,
+				dataCompletamento: admin.firestore.FieldValue.serverTimestamp(),
+				note: `Corsa completata automaticamente per scadenza timer. Mezzo parcheggiato in posizione random.`
+			});
+			
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', rideData.mezzoId, {
+				stato: 'Disponibile',
+				id_parcheggio: parcheggioRandom,
+				batteria: rideData.mezzoElettrico ? 100 : admin.firestore.FieldValue.delete(),
+				danni: [],
+				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+			});
+			console.log(`Corsa ${rideId} completata automaticamente per utente ${rideData.userId}, mezzo parcheggiato in ${parcheggioRandom}`);
+			
+			return true;
+		} else {
+			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
+				stato_profilo: 'sospeso',
+				numeroSospensioni: admin.firestore.FieldValue.increment(1)
+			});
+			
+			await db.collection('rides').doc(rideId).update({
+				status: 'annullata',
+				parcheggioArrivo: parcheggioRandom,
+				motivoAnnullamento: 'Tempo scaduto per il pagamento - Saldo insufficiente',
+				note: `La corsa è stata annullata automaticamente dopo scadenza timer con saldo insufficiente. Mezzo parcheggiato in posizione random.`
+			});
+			
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', rideData.mezzoId, {
+				stato: 'Disponibile',
+				id_parcheggio: parcheggioRandom,
+				batteria: rideData.mezzoElettrico ? 100 : admin.firestore.FieldValue.delete(),
+				danni: [],
+				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			console.log(`Corsa ${rideId} annullata per saldo insufficiente, utente ${rideData.userId} sospeso, mezzo parcheggiato in ${parcheggioRandom}`);
+			return false;
+		}
+	} catch (error) {
+		console.error('Errore nella gestione automatica della scadenza corsa:', error);
+		return false;
+	}
+}
+
 app.get('/riepilogo-corsa', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
-	
 	if (!rideId) {
 		req.session.error = 'ID corsa non specificato';
 		return res.redirect('/avvia-corsa');
@@ -1424,43 +1492,49 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			return res.redirect('/avvia-corsa');
 		}
 		
+		if (rideData.status === 'completata_automatica') {
+			return res.redirect(`/ricevuta-corsa?rideId=${rideId}&automatica=true`);
+		}
+		
 		if (rideData.status !== 'in_riepilogo') {
+			if (rideData.status === 'annullata') {
+				req.session.error = 'Corsa annullata per scadenza tempo';
+				return res.redirect('/avvia-corsa');
+			}
 			req.session.error = 'Corsa non valida per il riepilogo';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const riepilogoStartTime = rideData.endTime;
-		
+		const riepilogoStartTime = rideData.endTime.toDate();
 		const now = new Date();
-		const riepilogoTime = riepilogoStartTime.toDate();
-		const diffMs = now - riepilogoTime;
-		const diffHours = diffMs / (1000 * 60 * 60);
+		const tempoMassimoPerPagamento = 20;
+		const endTime = new Date(riepilogoStartTime.getTime() + tempoMassimoPerPagamento * 60 * 1000);
 		
-		if (diffHours > 1) {
-			await firestoreHelpers.updateByNumericId('users', 'uid', req.user.uid, {
-				stato_profilo: 'sospeso',
-				numeroSospensioni: admin.firestore.FieldValue.increment(1)
-			});
+		let diffMs = endTime - now;
+		let diffMinutes = Math.floor(diffMs / (1000 * 60));
+		let diffSeconds = Math.floor(diffMs / 1000);
+		
+		if (diffSeconds < 0) diffSeconds = 0;
+		if (diffMinutes < 0) diffMinutes = 0;
+		
+		if (diffSeconds === 0) {
+			const costo = rideData.costo || 0;
+			const saldoUtente = req.user.saldo || 0;
 			
-			await db.collection('rides').doc(rideId).update({
-				status: 'completata',
-			});
-			req.session.error = 'Tempo scaduto per il pagamento. Il tuo account è stato sospeso.';
-			return res.redirect('/');
+			if (saldoUtente >= costo) {
+				const completata = await gestisciScadenzaCorsa(rideId);
+				if (completata) {
+					return res.redirect(`/ricevuta-corsa?rideId=${rideId}&automatica=true`);
+				}
+			}
 		}
-		
-		const scadenza = new Date(riepilogoTime.getTime() + (60 * 60 * 1000));
-		const tempoRimanenteMs = scadenza - now;
-		const minutiRimanenti = Math.max(0, Math.ceil(tempoRimanenteMs / (1000 * 60)));
 		
 		const costo = rideData.costo || 0;
 		const importoRimanente = Math.max(0, costo - (req.user.saldo || 0));
 		
 		const parcheggiPartenza = await firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioPartenza);
-		const parcheggioPartenza = parcheggiPartenza.length > 0 ? parcheggiPartenza[0].nome : 'Sconosciuto';
-		
-		const parcheggi = await firestoreHelpers.getCollection('parcheggi');
-		
+		const parcheggioPartenza = parcheggiPartenza.length > 0 ?
+			`${parcheggiPartenza[0].nome} – ${parcheggiPartenza[0].via}` : 'Sconosciuto';		const parcheggi = await firestoreHelpers.getCollection('parcheggi');
 		const possibileGuadagno = rideData.puntiCorsa || 0;
 		
 		const rideForTemplate = {
@@ -1470,8 +1544,10 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
 			parcheggioPartenza,
 			danni: [],
-			importoRimanente: importoRimanente,
-			minutiRimanenti: minutiRimanenti,
+			importoRimanente,
+			minutiRimanenti: diffMinutes,
+			secondiRimanenti: diffSeconds,
+			endTimeISO: endTime.toISOString(),
 			devePagare: importoRimanente > 0,
 			puntiGuadagnati: rideData.puntiCorsa || 0,
 			batteria: rideData.batteriaFinale !== undefined ? rideData.batteriaFinale : null
@@ -1484,10 +1560,9 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			parcheggi,
 			isMezzoElettrico: rideData.mezzoElettrico,
 			user: req.user,
-			possibileGuadagno: possibileGuadagno,
+			possibileGuadagno,
 			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 		});
-		
 	} catch (error) {
 		console.error('Errore recupero riepilogo corsa:', error);
 		req.session.error = 'Errore nel recupero dei dettagli della corsa';
@@ -1639,6 +1714,7 @@ app.get('/ricevuta-corsa', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
+	const automatica = req.query.automatica === 'true';
 	
 	if (!rideId) {
 		req.session.error = 'ID corsa non specificato';
@@ -1658,10 +1734,21 @@ app.get('/ricevuta-corsa', async (req, res) => {
 			return res.redirect('/');
 		}
 		
-		if (rideData.status !== 'completata') {
+		if (rideData.status !== 'completata' && rideData.status !== 'completata_automatica') {
 			req.session.error = 'Corsa non completata';
 			return res.redirect('/');
 		}
+		
+		const [parcheggioPartenzaData, parcheggioArrivoData] = await Promise.all([
+			firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioPartenza),
+			rideData.parcheggioArrivo ?
+				firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioArrivo) :
+				Promise.resolve([])
+		]);
+		
+		const parcheggioPartenzaNome = parcheggioPartenzaData.length > 0 ? parcheggioPartenzaData[0].nome : `Parcheggio ${rideData.parcheggioPartenza}`;
+		const parcheggioArrivoNome = parcheggioArrivoData.length > 0 ? parcheggioArrivoData[0].nome :
+			(rideData.parcheggioArrivo ? `Parcheggio ${rideData.parcheggioArrivo}` : 'Non specificato');
 		
 		const rideForTemplate = {
 			id: rideId,
@@ -1670,8 +1757,11 @@ app.get('/ricevuta-corsa', async (req, res) => {
 			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
 			durataMinuti: rideData.durataMinuti || 0,
 			costo: rideData.costo || 0,
-			puntiGuadagnati: rideData.puntiGuadagnati || 0,
-			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : []
+			puntiGuadagnati: rideData.puntiCorsa || 0,
+			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : [],
+			completataAutomaticamente: automatica || rideData.status === 'completata_automatica',
+			parcheggioPartenzaNome: parcheggioPartenzaNome,
+			parcheggioArrivoNome: parcheggioArrivoNome
 		};
 		
 		res.render('ricevuta-corsa', {
@@ -1926,6 +2016,26 @@ app.post('/create-payment-intent', async (req, res) => {
 		res.status(500).json({ error: 'Errore nella creazione del pagamento' });
 	}
 });
+
+setInterval(async () => {
+	try {
+		const corseInRiepilogo = await firestoreHelpers.getWhere('rides', 'status', '==', 'in_riepilogo');
+		const now = new Date();
+		const tempoMaxRiepilogoMs = 20 * 60 * 1000;
+		
+		for (const corsa of corseInRiepilogo) {
+			const scadenza = new Date(corsa.endTime.toDate().getTime() + tempoMaxRiepilogoMs);
+			
+			if (now > scadenza) {
+				await gestisciScadenzaCorsa(corsa.id);
+				console.log(`Corsa ${corsa.id} completata automaticamente per scadenza.`);
+			}
+		}
+	} catch (err) {
+		console.error('Errore gestione corse scadute:', err);
+	}
+}, 30000);
+
 
 app.listen(port, () => {
 	console.log(`
