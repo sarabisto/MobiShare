@@ -191,14 +191,12 @@ async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
 }
 
 function setupFirestoreSync() {
-	let ignoreNextUpdate = false;
-	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
 			snapshot.docChanges().forEach((change) => {
 				const docId = change.doc.id;
 				const mezzoData = change.doc.data();
-				const mezzoId = Number(mezzoData.id); // Usa l'ID numerico dal campo "id"
+				const mezzoId = Number(mezzoData.id);
 				
 				switch (change.type) {
 					case 'added':
@@ -213,12 +211,7 @@ function setupFirestoreSync() {
 						break;
 					
 					case 'modified':
-						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`);
-						
-						if (ignoreNextUpdate) {
-							ignoreNextUpdate = false;
-							return;
-						}
+						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`)
 						
 						const statoMessage = {
 							mezzoId: mezzoId,
@@ -240,10 +233,6 @@ function setupFirestoreSync() {
 				}
 			});
 		});
-	
-	global.ignoreNextFirestoreUpdate = () => {
-		ignoreNextUpdate = true;
-	};
 }
 
 module.exports = {
