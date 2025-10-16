@@ -190,7 +190,7 @@ async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
 	}
 }
 
-function setupFirestoreSync() {
+function setupFirestoreSync() {	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
 			snapshot.docChanges().forEach((change) => {
@@ -211,7 +211,7 @@ function setupFirestoreSync() {
 						break;
 					
 					case 'modified':
-						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`)
+						console.log(`✏️ Mezzo modificato: ${mezzoId} - Stato: ${mezzoData.stato}`);
 						
 						const statoMessage = {
 							mezzoId: mezzoId,
