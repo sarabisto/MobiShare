@@ -41,22 +41,6 @@ async function updateVehicleStatus(mezzoId, status) {
 	}
 }
 
-<<<<<<< HEAD
-async function getVehicleCount() {
-  try {
-    const snapshot = await admin.firestore().collection('mezzi').get();
-	console.log('numeroveicoli',snapshot.size);
-    return snapshot.size; // numero di veicoli
-  } catch (err) {
-    console.error('Errore nel recupero dei veicoli:', err);
-    return 0;
-  }
-}
-
-module.exports = {
-  updateVehicleStatus,
-  getVehicleCount
-=======
 async function verificaPrenotazione(userId, mezzoId) {
 	try {
 		// Verifica credito utente
@@ -95,6 +79,5 @@ async function verificaPrenotazione(userId, mezzoId) {
 module.exports = {
 	updateVehicleStatus,
 	verificaPrenotazione
->>>>>>> dd2fc14977a16c8382daa6756713837de0a75f3a
 };
 
