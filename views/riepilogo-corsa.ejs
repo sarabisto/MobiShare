@@ -1,5 +1,8 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
+<script src="https://js.stripe.com/v3/"></script>
+<script src="/js/stripe-payments.js"></script>
+<script src="/js/face-recognition.js"></script>
 
 <style>
     .ride-detail-card {
@@ -219,7 +222,7 @@
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
                             <% if (ride.importoRimanente > 0) { %>
-                                <button type="button" class="btn btn-success me-md-2" data-bs-toggle="modal" data-bs-target="#ricaricaModalStripe">
+                                <button type="button" class="btn btn-success me-md-2" data-bs-toggle="modal" data-bs-target="#stripePaymentModal">
                                     Ricarica Ora
                                 </button>
                                 <button type="button" class="btn btn-outline-warning me-md-2" data-bs-toggle="modal" data-bs-target="#pagaDopoModal">
@@ -227,7 +230,7 @@
                                 </button>
                             <% } else { %>
                                 <button type="submit" class="btn btn-success">
-                                   Termina e salva
+                                    Termina e salva
                                 </button>
                             <% } %>
                         </div>
@@ -237,60 +240,6 @@
         </div>
     </div>
 </main>
-
-<!-- Modal Ricarica Stripe Integrato -->
-<div class="modal fade" id="ricaricaModalStripe" tabindex="-1" aria-labelledby="ricaricaModalStripeLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="ricaricaModalStripeLabel">Ricarica Credito</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <% if (debito > 0) { %>
-                        <div class="alert alert-info">
-                            <span class="material-icons me-2">info</span>
-                            Per terminare la corsa senza incorrere nella sospesione, ricarica almeno <strong>€ <%= debito.toFixed(2) %></strong>
-                        </div>
-                    <% } %>
-
-                    <label for="importoRicaricaStripe" class="form-label fw-bold">Importo da ricaricare:</label>
-                    <div class="input-group">
-                        <span class="input-group-text">€</span>
-                        <input type="number" class="form-control ricarica-input" id="importoRicaricaStripe"
-                        <% if (debito > 0) { %>
-                               min="<%= debito.toFixed(2) %>"
-                        <% } else { %>
-                               min="0.01"<%
-						} %>max="100" step="0.01" value="<%= debito > 0 ? debito.toFixed(2) : '5.00' %>" required>
-                    </div>
-                    <div class="form-text">
-                        <% if (debito > 0) { %>
-                            Importo minimo: € <%= debito.toFixed(2) %> | Massimo: € 100
-                        <% } else { %>
-                            Importo minimo: € 0.01 | Massimo: € 100
-                        <% } %>
-                    </div>
-                </div>
-
-                <!-- Form di pagamento Stripe -->
-                <form id="paymentFormStripe">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Dati della carta</label>
-                        <div id="cardElementStripe" class="stripe-element"></div>
-                        <div id="cardErrorsStripe" class="text-danger mt-2 small"></div>
-                    </div>
-
-                    <button type="submit" id="submitButtonStripe" class="btn btn-success w-100 py-2">
-                        <span id="buttonTextStripe">Paga € <span id="importoDisplayStripe"><%= debito > 0 ? debito.toFixed(2) : '5.00' %></span></span>
-                        <span id="spinnerStripe" class="spinner-border spinner-border-sm ms-2 d-none"></span>
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
 
 <!-- Modal Termina con Sospensione -->
 <div class="modal fade" id="pagaDopoModal" tabindex="-1" aria-labelledby="pagaDopoLabel" aria-hidden="true">
@@ -328,116 +277,40 @@
     </div>
 </div>
 
-<!-- Script Stripe e Timer -->
-<% if (stripePublishableKey) { %>
-    <script src="https://js.stripe.com/v3/"></script>
-    <script>
-		// Configurazione Stripe
-		const stripe = Stripe('<%= stripePublishableKey %>');
-		let cardStripe;
+<%- include('partials/stripe-payment-modal') %>
+<%- include('partials/stripe-security-modal') %>
 
-		// Inizializza Stripe Elements quando il modal viene mostrato
-		document.getElementById('ricaricaModalStripe').addEventListener('shown.bs.modal', function () {
-			const elementsStripe = stripe.elements();
+<script>
+	document.addEventListener('DOMContentLoaded', function() {
+		const stripeManager = initializeStripePayment('<%= stripePublishableKey %>');
 
-			if (!cardStripe) {
-				cardStripe = elementsStripe.create('card', {
-					style: {
-						base: {
-							color: '#32325d',
-							fontFamily: '"Inter", sans-serif',
-							fontSize: '16px',
-							'::placeholder': {
-								color: '#aab7c4'
-							}
-						}
-					}
-				});
-				cardStripe.mount('#cardElementStripe');
+		// Configura il modal di ricarica per il riepilogo corsa
+		document.getElementById('stripePaymentModal').addEventListener('show.bs.modal', function() {
+            <% if (ride.importoRimanente > 0) { %>
+            <% if (debito > 0) { %>
+			const minAmount = <%= debito.toFixed(2) %>;
+			const infoMessage = 'Per terminare la corsa senza incorrere nella sospensione, ricarica almeno € ' + minAmount;
+            <% } else { %>
+			const minAmount = 0.01;
+			const infoMessage = 'Ricarica il tuo credito';
+            <% } %>
+
+			stripeManager.initializePayment(
+				minAmount,
+				100,
+				minAmount,
+				infoMessage
+			);
+            <% } %>
+		});
+		document.getElementById('stripePaymentModal').addEventListener('hidden.bs.modal', function() {
+			const urlParams = new URLSearchParams(window.location.search);
+			if (urlParams.has('success')) {
+				window.location.reload();
 			}
 		});
-
-		// Aggiorna importo quando cambia l'input
-		document.getElementById('importoRicaricaStripe').addEventListener('input', function() {
-			const importo = this.value;
-			document.getElementById('importoDisplayStripe').textContent = parseFloat(importo).toFixed(2);
-		});
-
-		// Gestione form pagamento Stripe
-		document.getElementById('paymentFormStripe').addEventListener('submit', async (event) => {
-			event.preventDefault();
-
-			const importo = parseFloat(document.getElementById('importoRicaricaStripe').value);
-			const submitButton = document.getElementById('submitButtonStripe');
-			const buttonText = document.getElementById('buttonTextStripe');
-			const spinner = document.getElementById('spinnerStripe');
-
-			submitButton.disabled = true;
-			buttonText.textContent = 'Elaborazione...';
-			spinner.classList.remove('d-none');
-
-			try {
-				// Crea Payment Intent
-				const response = await fetch('/create-payment-intent', {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({
-						amount: importo
-					}),
-				});
-
-				if (!response.ok) {
-					throw new Error('Errore nella creazione del pagamento');
-				}
-
-				const { clientSecret, paymentIntentId } = await response.json();
-
-				// Conferma pagamento
-				const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-					payment_method: {
-						card: cardStripe,
-					}
-				});
-
-				if (error) {
-					document.getElementById('cardErrorsStripe').textContent = error.message;
-					submitButton.disabled = false;
-					buttonText.textContent = 'Paga € ' + importo.toFixed(2);
-					spinner.classList.add('d-none');
-				} else if (paymentIntent.status === 'succeeded') {
-					// Conferma sul server
-					const confirmResponse = await fetch('/conferma-ricarica-stripe', {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify({
-							amount: importo,
-							paymentIntentId: paymentIntentId
-						}),
-					});
-
-					if (confirmResponse.ok) {
-						// Chiudi il modal e ricarica la pagina
-						const modal = bootstrap.Modal.getInstance(document.getElementById('ricaricaModalStripe'));
-						modal.hide();
-						window.location.reload();
-					} else {
-						throw new Error('Errore nella conferma del pagamento');
-					}
-				}
-			} catch (error) {
-				console.error('Errore:', error);
-				document.getElementById('cardErrorsStripe').textContent = 'Errore durante il pagamento. Riprova.';
-				submitButton.disabled = false;
-				buttonText.textContent = 'Paga € ' + importo.toFixed(2);
-				spinner.classList.add('d-none');
-			}
-		});
-    </script>
-<% } %>
+	});
+</script>
 
 <script>
 	const endTime = new Date('<%= ride.endTimeISO %>');
@@ -512,22 +385,6 @@
 		if (selectArrivo.selectedIndex > 0) {
 			infoArrivo.textContent = selectArrivo.options[selectArrivo.selectedIndex].text;
 		}
-	}
-
-	const importoInput = document.getElementById('importoRicaricaStripe');
-	if (importoInput) {
-		importoInput.addEventListener('change', function() {
-			const min = parseFloat(this.min);
-			const max = parseFloat(this.max);
-			let value = parseFloat(this.value);
-
-			if (value < min) {
-				this.value = min.toFixed(2);
-			} else if (value > max) {
-				this.value = max.toFixed(2);
-			}
-			document.getElementById('importoDisplayStripe').textContent = this.value;
-		});
 	}
 </script>
 
