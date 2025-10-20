@@ -136,7 +136,7 @@ async function updateVehicleState(data) {
 }
 
 async function updateVehicleBattery(data) {
-	const { mezzoId, batteria, stato, timestamp, source } = data;
+	const { mezzoId, batteria, source } = data;
 	
 	console.log(`Aggiornamento batteria per mezzo ${mezzoId}: ${batteria}% (fonte: ${source || 'sconosciuta'})`);
 	

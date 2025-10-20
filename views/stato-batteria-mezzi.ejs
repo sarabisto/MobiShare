@@ -83,12 +83,18 @@
             if (Array.isArray(parcheggi)) {
               parcheggi.forEach(function(p){ mapParcheggi[String(p.id)] = p.nome; });
             }
+            
+            // Ottieni l'ID del mezzo in modifica dai query parameters
+            var editingMezzoId = typeof editingMezzoId !== 'undefined' ? editingMezzoId : null;
           %>
           <% mezzi.forEach(function(m){ 
-               var batt = (typeof m.batteria === 'number') ? Math.max(0, Math.min(100, m.batteria)) : null;
-               var pName = mapParcheggi[String(m.id_parcheggio)] || m.id_parcheggio || '—';
-               var stato = m.stato || '—';
-               var tipo = m.tipo || '—';
+              var batt = (typeof m.batteria === 'number') ? Math.max(0, Math.min(100, m.batteria)) : null;
+              var pName = mapParcheggi[String(m.id_parcheggio)] || m.id_parcheggio || '—';
+              var stato = m.stato || '—';
+              var tipo = m.tipo || '—';
+              
+              // Controlla se siamo in modalità modifica per questo mezzo
+              var isEditing = editingMezzoId && editingMezzoId == m.id;
           %>
             <tr data-stato="<%= stato %>" data-batt="<%= batt !== null ? batt : '' %>">
               <td class="fw-semibold"><%= m.displayName %></td>
@@ -107,28 +113,54 @@
                 <% if (batt === null) { %>
                   <span class="text-muted">N/D</span>
                 <% } else { %>
-                  <div class="battery-wrap">
-                    <div class="progress battery-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= batt %>">
-                      <% 
-                        var barClass = 'bg-success';
-                        if (batt <= 30) barClass = 'bg-danger';
-                        else if (batt <= 70) barClass = 'bg-warning';
-                      %>
-                      <div class="progress-bar <%= barClass %>" style="width: <%= batt %>%"></div>
+                  <% if (isEditing) { %>
+                    <!-- Form modifica batteria -->
+                    <form action="/aggiorna-batteria-mezzo" method="POST" class="battery-edit-form">
+                      <input type="hidden" name="mezzoId" value="<%= m.id %>">
+                      <div class="input-group input-group-sm">
+                        <input type="number" name="batteria" class="form-control" 
+                              min="0" max="100" value="<%= batt %>" 
+                              style="width: 80px;">
+                        <button type="submit" class="btn btn-success btn-sm">OK</button>
+                        <a href="/stato-batteria-mezzi" class="btn btn-secondary btn-sm">Annulla</a>
+                      </div>
+                    </form>
+                  <% } else { %>
+                    <!-- Visualizzazione normale -->
+                    <div class="battery-wrap">
+                      <div class="progress battery-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= batt %>">
+                        <% 
+                          var barClass = 'bg-success';
+                          if (batt <= 30) barClass = 'bg-danger';
+                          else if (batt <= 70) barClass = 'bg-warning';
+                        %>
+                        <div class="progress-bar <%= barClass %>" style="width: <%= batt %>%"></div>
+                      </div>
+                      <span class="battery-label"><%= batt %>%</span>
+                      <!-- Pulsante per attivare modifica -->
+                      <form action="/stato-batteria-mezzi" method="GET" style="display:inline;">
+                        <input type="hidden" name="edit" value="<%= m.id %>">
+                        <button type="submit" class="btn btn-outline-primary btn-sm ms-2" title="Modifica batteria">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" class="bi bi-pencil" viewBox="0 0 16 16">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                          </svg>
+                        </button>
+                      </form>
                     </div>
-                    <span class="battery-label"><%= batt %>%</span>
-                  </div>
+                  <% } %>
                 <% } %>
               </td>
               <td>
                 <% if (stato === 'Disponibile') { %>
                   <form action="/iot/blocca-mezzo" method="POST" style="display:inline;">
+                    <input type="hidden" name="redirectTo" value="stato-batteria-mezzi">
                     <input type="hidden" name="mezzoId" value="<%= m.id %>">
                     <button type="submit" class="btn btn-danger btn-sm">Blocca</button>
                   </form>
                 <% } else if (stato === 'Non disponibile') { %>
                   <form action="/iot/sblocca-mezzo" method="POST" style="display:inline;">
                     <input type="hidden" name="mezzoId" value="<%= m.id %>">
+                    <input type="hidden" name="redirectTo" value="stato-batteria-mezzi">
                     <button type="submit" class="btn btn-success btn-sm">Sblocca</button>
                   </form>
                 <% } else { %>

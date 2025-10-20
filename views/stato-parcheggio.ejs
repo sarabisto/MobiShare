@@ -141,6 +141,7 @@
                                                     <% if (veicolo.stato === 'Disponibile') { %>
                                                         <form action="/iot/blocca-mezzo" method="POST" class="d-inline">
                                                             <input type="hidden" name="mezzoId" value="<%= veicolo.id %>">
+                                                            <input type="hidden" name="redirectTo" value="stato-parcheggio">
                                                             <button type="submit" class="btn btn-warning btn-sm" title="Blocca mezzo">
                                                                 🔒
                                                             </button>
@@ -148,6 +149,7 @@
                                                     <% } else if (veicolo.stato === 'Non disponibile') { %>
                                                         <form action="/iot/sblocca-mezzo" method="POST" class="d-inline">
                                                             <input type="hidden" name="mezzoId" value="<%= veicolo.id %>">
+                                                            <input type="hidden" name="redirectTo" value="stato-parcheggio">
                                                             <button type="submit" class="btn btn-success btn-sm" title="Sblocca mezzo">
                                                                 🔓
                                                             </button>
