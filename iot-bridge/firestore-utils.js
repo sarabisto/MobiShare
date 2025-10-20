@@ -21,6 +21,19 @@ async function updateVehicleStatus(vehicleId, statusData) {
 	}
 }
 
+async function getVehicleCount() {
+  try {
+    const snapshot = await admin.firestore().collection('mezzi').get();
+	console.log('numeroveicoli',snapshot.size);
+    return snapshot.size; // numero di veicoli
+  } catch (err) {
+    console.error('Errore nel recupero dei veicoli:', err);
+    return 0;
+  }
+}
+
 module.exports = {
-	updateVehicleStatus
+  updateVehicleStatus,
+  getVehicleCount
 };
+

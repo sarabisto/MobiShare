@@ -1,6 +1,7 @@
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 const { verifyMqttAuth } = require('./mqtt-auth');
+const { getVehicleCount } = require('./firestore-utils');
 
 dotenv.config();
 try {
@@ -173,22 +174,60 @@ async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 
 
 async function startMqttServer() {
-	await waitForHueLinkButton();
-	
-	tcpServer.listen(mqttPort, () => {
-		console.log(`MQTT TCP server listening on port ${mqttPort}`);
-	});
-	
-	websocketStream.createServer({server: httpServer}, aedes.handle);
-	httpServer.listen(wsPort, () => {
-		console.log(`MQTT WebSocket server listening on port ${wsPort}`);
-	});
-	
-	return {
-		tcpServer,
-		wsServer: httpServer,
-		aedesBroker: aedes
-	};
+  await waitForHueLinkButton();
+
+  // sincronizzo luci con i veicoli
+  await syncHueLightsWithVehicles();
+
+  tcpServer.listen(mqttPort, () => {
+    console.log(`MQTT TCP server listening on port ${mqttPort}`);
+  });
+
+  websocketStream.createServer({server: httpServer}, aedes.handle);
+  httpServer.listen(wsPort, () => {
+    console.log(`MQTT WebSocket server listening on port ${wsPort}`);
+  });
+
+  return {
+    tcpServer,
+    wsServer: httpServer,
+    aedesBroker: aedes
+  };
+}
+
+
+async function syncHueLightsWithVehicles() {
+  if (!HUE_USERNAME) {
+    console.error('Hue username non registrato. Impossibile sincronizzare le luci.');
+    return;
+  }
+
+  try {
+    const vehicleCount = await getVehicleCount();
+	console.log(vehicleCount);
+    // Recupero tutte le luci attuali
+    const response = await axios.get(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights`);
+    const existingLights = response.data;
+    const existingCount = Object.keys(existingLights).length;
+
+    // Aggiungo luci mancanti
+    for (let i = existingCount + 1; i <= vehicleCount; i++) {
+      await axios.post(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights`, {
+        name: `Vehicle ${i}`
+      });
+      console.log(`Lampadina creata per Vehicle ${i}`);
+    }
+
+    // Se ci sono luci in eccesso, puoi decidere se eliminarle o ignorarle
+    if (existingCount > vehicleCount) {
+      console.log(`Ci sono ${existingCount - vehicleCount} luci in eccesso`);
+      // opzionale: eliminarle con DELETE
+    }
+
+    console.log(`Sincronizzazione luci completata: ${vehicleCount} luci totali.`);
+  } catch (err) {
+    console.error('Errore sincronizzazione luci Hue:', err.message);
+  }
 }
 
 aedes.on('clientError', (client, err) => {
