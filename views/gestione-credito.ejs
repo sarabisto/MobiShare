@@ -2,57 +2,207 @@
 <%- include('partials/navbar') %>
 
 <!-- Fonts & CSS -->
-<link rel="stylesheet" href="/css/recharge-credit.css">
+<link rel="stylesheet" href="/css/gestione-credito.css">
 <link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
+<!-- Stripe.js -->
+<script src="https://js.stripe.com/v3/"></script>
+
 <div class="container recharge-page my-5">
-  <h1 class="page-title text-center mb-4">Gestione Credito</h1>
+    <h1 class="page-title text-center mb-4">Gestione Credito</h1>
 
-  <div class="row mb-4 g-4 align-items-stretch">
-    <!-- Credito attuale -->
-    <div class="col-md-6">
-        <div class="card shadow rounded-4 p-4 text-center h-100 card-credit">
-            <h2 class="section-title">Credito attuale</h2>
-            <p class="credito-amount display-5">€ <%= user.saldo %></p>
-          </div>
-    </div>
-  
-    <!-- Ricarica -->
-    <div class="col-md-6">
-      <div class="card shadow rounded-4 p-4 h-100">
-        <h2 class="section-title">Ricarica credito</h2>
-        <form action="/gestione-credito" method="POST" class="recharge-form">
-            <div class="mb-3">
-              <label for="amount" class="form-label">Importo (€)</label>
-              <input type="number" name="valoredacaricare" id="amount" min="1" step="0.01" class="form-control" required>
+    <%- include('partials/error-box') %>
+
+    <div class="row mb-4 g-4 align-items-stretch">
+        <!-- Credito attuale -->
+        <div class="col-md-6">
+            <div class="card shadow rounded-4 p-4 text-center h-100 card-credit">
+                <h2 class="section-title">Credito attuale</h2>
+                <p class="credito-amount display-5">€ <%= user.saldo.toFixed(2) %></p>
             </div>
-            <button type="submit" class="btn btn-success">Ricarica</button>
-        </form>
-      </div>
-    </div>
-  </div>
+        </div>
 
-  <!-- Storico ricariche -->
-  <div class="card shadow rounded-4 p-4">
-    <h2 class="section-title mb-3">Storico ricariche</h2>
-    <table class="table table-hover table-bordered align-middle">
-      <thead class="table-light">
-        <tr>
-          <th>Data</th>
-          <th>Importo (€)</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% ricariche.forEach(r => { %>
-          <tr>
-            <td><%= r.data %></td>
-            <td>€ <%= r.importo %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
+        <!-- Ricarica -->
+        <div class="col-md-6">
+            <div class="card shadow rounded-4 p-4 h-100">
+                <h2 class="section-title">Ricarica credito</h2>
+
+                <% if (typeof stripeAmount === 'undefined' || stripeAmount === null) { %>
+                    <form action="/gestione-credito" method="POST" class="recharge-form">
+                        <div class="mb-3">
+                            <label for="amount" class="form-label">Importo (€)</label>
+                            <input type="number" name="valoredacaricare" id="amount" min="1" step="0.01" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">Procedi al pagamento</button>
+                    </form>
+                <% } else { %>
+                    <!-- Form di pagamento Stripe -->
+                    <form id="payment-form">
+                        <div class="mb-3">
+                            <label class="form-label">Importo da ricaricare</label>
+                            <div class="alert alert-info">
+                                <strong>€ <%= stripeAmount.toFixed(2) %></strong>
+                            </div>
+                        </div>
+
+                        <!-- Elementi di Stripe -->
+                        <div class="mb-3">
+                            <label for="card-element" class="form-label">Carta di credito</label>
+                            <div id="card-element" class="form-control p-3">
+                                <!-- Stripe Elements verrà inserito qui -->
+                            </div>
+                            <div id="card-errors" role="alert" class="text-danger mt-2"></div>
+                        </div>
+
+                        <button type="submit" id="submit-button" class="btn btn-success w-100">
+                            <span id="button-text">Paga € <%= stripeAmount.toFixed(2) %></span>
+                            <span id="spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
+                        </button>
+
+                        <a href="/gestione-credito" class="btn btn-outline-secondary w-100 mt-2">Annulla</a>
+                    </form>
+                <% } %>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow rounded-4 p-4">
+        <h2 class="section-title mb-3">Storico ricariche</h2>
+        <% if (ricariche && ricariche.length > 0) { %>
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered align-middle">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Data</th>
+                        <th>Importo (€)</th>
+                        <th>Metodo</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <% ricariche.forEach(r => { %>
+                        <tr>
+                            <td><%= r.data %></td>
+                            <td>€ <%= r.importo.toFixed(2) %></td>
+                            <td><%= r.metodo %></td>
+                        </tr>
+                    <% }) %>
+                    </tbody>
+                </table>
+            </div>
+        <% } else { %>
+            <p class="text-muted">Nessuna ricarica effettuata.</p>
+        <% } %>
+    </div>
 </div>
+
+<!-- Script per gestire Stripe -->
+<% if (typeof stripeAmount !== 'undefined' && stripeAmount !== null && stripePublishableKey) { %>
+    <script>
+		const stripe = Stripe('<%= stripePublishableKey %>');
+		const elements = stripe.elements();
+
+		const style = {
+			base: {
+				color: '#32325d',
+				fontFamily: '"Inter", sans-serif',
+				fontSmoothing: 'antialiased',
+				fontSize: '16px',
+				'::placeholder': {
+					color: '#aab7c4'
+				}
+			},
+			invalid: {
+				color: '#fa755a',
+				iconColor: '#fa755a'
+			}
+		};
+
+		const card = elements.create('card', { style });
+		card.mount('#card-element');
+
+		const form = document.getElementById('payment-form');
+		const submitButton = document.getElementById('submit-button');
+		const buttonText = document.getElementById('button-text');
+		const spinner = document.getElementById('spinner');
+
+		// Gestione errori della carta
+		card.on('change', ({ error }) => {
+			const displayError = document.getElementById('card-errors');
+			if (error) {
+				displayError.textContent = error.message;
+			} else {
+				displayError.textContent = '';
+			}
+		});
+
+		// Invio del form
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+
+			submitButton.disabled = true;
+			buttonText.classList.add('d-none');
+			spinner.classList.remove('d-none');
+
+			try {
+				// Payment Intent
+				const response = await fetch('/create-payment-intent', {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						amount: <%= stripeAmount %>
+					}),
+				});
+
+				if (!response.ok) {
+					throw new Error('Errore nella creazione del pagamento');
+				}
+
+				const { clientSecret, paymentIntentId } = await response.json();
+
+				// Conferma il pagamento
+				const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+					payment_method: {
+						card: card,
+					}
+				});
+
+				if (error) {
+					document.getElementById('card-errors').textContent = error.message;
+					submitButton.disabled = false;
+					buttonText.classList.remove('d-none');
+					spinner.classList.add('d-none');
+				} else if (paymentIntent.status === 'succeeded') {
+					// Pagamento riuscito - conferma sul server
+					const confirmResponse = await fetch('/conferma-ricarica-stripe', {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify({
+							amount: <%= stripeAmount %>,
+							paymentIntentId: paymentIntentId
+						}),
+					});
+
+					if (confirmResponse.ok) {
+						const result = await confirmResponse.json();
+						window.location.href = '/gestione-credito?success=' + encodeURIComponent(result.message);
+					} else {
+						throw new Error('Errore nella conferma del pagamento');
+					}
+				}
+			} catch (error) {
+				console.error('Errore:', error);
+				document.getElementById('card-errors').textContent = 'Errore durante il pagamento. Riprova.';
+				submitButton.disabled = false;
+				buttonText.classList.remove('d-none');
+				spinner.classList.add('d-none');
+			}
+		});
+    </script>
+<% } %>
 
 <%- include('partials/footer') %>

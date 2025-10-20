@@ -1,9 +1,16 @@
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
+
 const { verifyMqttAuth } = require('./mqtt-auth');
+<<<<<<< HEAD
 const { getVehicleCount } = require('./firestore-utils');
+=======
+const { updateVehicleStatus, verificaPrenotazione } = require('./firestore-utils');
+const { generateVehicleLampJSON, updateMezzoLight, waitForEmulatorLink, syncAllLights, setupFirestoreSync } = require('./emulator-utils');
+>>>>>>> dd2fc14977a16c8382daa6756713837de0a75f3a
 
 dotenv.config();
+
 try {
 	admin.app();
 	console.log('Using existing Firebase Admin instance');
@@ -19,9 +26,7 @@ try {
 const aedes = require('aedes')();
 const net = require('net');
 const http = require('http');
-const axios = require('axios');
 const websocketStream = require('websocket-stream');
-const HUE_EMULATOR_BASE_URL = 'http://localhost:8300/api';
 let HUE_USERNAME = null;
 
 const mqttPort = process.env.MQTT_PORT || 1883;
@@ -30,26 +35,77 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
-async function registerHueUser() {
+async function sendCompleteVehicleList() {
 	try {
-		const response = await axios.post(`${HUE_EMULATOR_BASE_URL}`, {
-			devicetype: 'mqtt-server#mqtt'
+		const mezziSnap = await admin.firestore().collection('mezzi').get();
+		const vehicles = [];
+		
+		mezziSnap.forEach(doc => {
+			const mezzo = doc.data();
+			vehicles.push({
+				id: Number(mezzo.id), // Usa l'ID numerico
+				stato: mezzo.stato || 'Disponibile',
+				batteria: mezzo.batteria || null,
+				tipo: mezzo.tipo || 'Mezzo',
+				isElettrico: mezzo.isElettrico || false
+			});
 		});
-		// La risposta è un array con oggetto success o error
-		if (response.data && Array.isArray(response.data)) {
-			const result = response.data[0];
-			if (result.success && result.success.username) {
-				HUE_USERNAME = result.success.username;
-				console.log(`Hue Emulator username registrato: ${HUE_USERNAME}`);
-				return HUE_USERNAME;
-			} else if (result.error && result.error.description) {
-				console.error('Errore registrazione Hue user:', result.error.description);
-			}
-		}
-	} catch (err) {
-		console.error('Errore durante registrazione Hue user:', err.message);
+		
+		const completeListMessage = {
+			type: 'complete_list',
+			vehicles: vehicles,
+			count: vehicles.length,
+			timestamp: new Date().toISOString(),
+			source: 'mqtt_server'
+		};
+		
+		aedes.publish({
+			topic: 'mobishare/mezzi/lista_completa',
+			payload: JSON.stringify(completeListMessage)
+		});
+		
+		console.log(`📤 Registrati sull'emulatore web: ${vehicles.length} veicoli!`);
+		
+	} catch (error) {
+		console.error('❌ Error sending complete vehicle list:', error);
 	}
-	return null;
+}
+
+async function startMqttServer() {
+	console.log('Starting MQTT server...');
+	
+	try {
+		const username = await waitForEmulatorLink(30000); // Timeout 30 secondi, altrimenti solo web
+		if (username) {
+			HUE_USERNAME = username;
+			console.log('✅ Hue Emulator (java) connesso');
+			
+			await generateVehicleLampJSON();
+			setupFirestoreSync();
+			await syncAllLights();
+		} else {
+			console.log('⚠️  Hue Emulator not available');
+		}
+	} catch (error) {
+		console.log('⚠️  Hue Emulator initialization failed', error.message);
+	}
+	
+	global.aedesInstance = aedes;
+	
+	tcpServer.listen(mqttPort, () => {
+		console.log(`🚀--> MQTT TCP server listening on port ${mqttPort}`);
+	});
+	
+	websocketStream.createServer({server: httpServer}, aedes.handle);
+	httpServer.listen(wsPort, () => {
+		console.log(`🚀--> MQTT WebSocket server listening on port ${wsPort}`);
+	});
+	
+	return {
+		tcpServer,
+		wsServer: httpServer,
+		aedesBroker: aedes
+	};
 }
 
 aedes.on('client', (client) => {
@@ -70,12 +126,12 @@ aedes.authenticate = async (client, username, password, callback) => {
 		
 		const { success, uid, ruolo } = await verifyMqttAuth(username, password.toString());
 		if (success) {
-			console.log(`Authenticated: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
+			console.log(`✅ Autenticato l'utente: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
 			client.userId = uid;
 			client.ruolo = ruolo;
 			return callback(null, true);
 		} else {
-			console.log(`Authentication failed for user: ${username}`);
+			console.log(`❌ Autenticazione fallita per l'utente: ${username}`);
 			return callback(null, false);
 		}
 	} catch (err) {
@@ -84,7 +140,6 @@ aedes.authenticate = async (client, username, password, callback) => {
 	}
 };
 
-
 aedes.authorizePublish = (client, packet, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -92,31 +147,44 @@ aedes.authorizePublish = (client, packet, callback) => {
 	
 	const topic = packet.topic;
 	
-	if (topic === 'mobishare/test') {
+	if (client.ruolo === 'server' || client.ruolo === 'device') {
+		return callback(null);
+	}
+	
+	if (['mobishare/test', 'mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null);
 		}
 		return callback(new Error('Solo i gestori possono pubblicare su questo topic'));
 	}
 	
-	if (topic === 'mobishare/luci') {
-		if (client.ruolo === 'gestore') {
-			return callback(null);
-		}
-		return callback(new Error('Solo i gestori possono controllare le luci'));
+	if (topic === 'mobishare/mezzi/prenotazione') {
+		return callback(null);
 	}
 	
 	callback(new Error('Unauthorized topic'));
 };
 
-// Autorizzazione alla sottoscrizione
 aedes.authorizeSubscribe = (client, sub, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
 	}
 	
-	if (['server', 'gestore'].includes(client.ruolo)) {
+	const topic = sub.topic;
+	
+	if (client.ruolo === 'server' || client.ruolo === 'device') {
 		return callback(null, sub);
+	}
+	
+	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta'].includes(topic)) {
+		return callback(null, sub);
+	}
+	
+	if (['mobishare/mezzi/comando'].includes(topic)) {
+		if (client.ruolo === 'gestore') {
+			return callback(null, sub);
+		}
+		return callback(new Error('Unauthorized subscription'));
 	}
 	
 	return callback(new Error('Unauthorized subscription'));
@@ -125,42 +193,102 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 aedes.on('publish', async (packet, client) => {
 	if (!client) return;
 	
-	console.log(`Messaggio pubblicato da utente: ${client.userId} con ruolo: ${client.ruolo}`);
-	
 	try {
 		const topic = packet.topic;
 		const message = packet.payload.toString();
 		
-		if (topic === 'mobishare/luci') {
-			try {
-				const { luceId, stato } = JSON.parse(message);
-				
-				if (typeof luceId !== 'number' || typeof stato !== 'boolean') {
-					throw new Error('Formato payload non valido');
-				}
-				
-				const res = await axios.put(
-					`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${luceId}/state`,
-					{ on: stato }
-				);
-				
-				console.log(`Stato luce ${luceId} aggiornato:`, res.data);
-			} catch (err) {
-				console.error('Errore comando luce:', err.message);
-			}
-		}
+		console.log(`🔍 MQTT Message [${topic}]:`, message.substring(0, 100) + '...');
 		
-		
-		if (topic === 'mobishare/test') {
-			console.log(`Messaggio di test ricevuto: ${message}`);
+		if (topic === 'system/request-vehicle-list') {
+			console.log('🎯 Richiesta lista completa veicoli');
+			await sendCompleteVehicleList();
 			return;
 		}
 		
+		if (topic === 'mobishare/mezzi/comando') {
+			try {
+				const comando = JSON.parse(message);
+				console.log(`🎮 Comando per mezzo ${comando.mezzoId}: ${comando.action}`);
+				
+				let nuovoStato;
+				if (comando.action === 'blocca') {
+					nuovoStato = 'Non disponibile';
+				} else if (comando.action === 'sblocca') {
+					nuovoStato = 'Disponibile';
+				} else if (comando.action === 'in_uso') {
+					nuovoStato = 'In uso';
+				}
+				
+				if (nuovoStato) {
+					await updateVehicleStatus(comando.mezzoId, nuovoStato);
+					
+					if (HUE_USERNAME) {
+						await updateMezzoLight(comando.mezzoId, nuovoStato);
+					}
+					
+					const statoMessage = {
+						mezzoId: comando.mezzoId,
+						stato: nuovoStato,
+						timestamp: new Date().toISOString(),
+						userId: client.userId,
+						source: 'command'
+					};
+					
+					console.log(`📤 PUBBLICANDO su mobishare/mezzi/stato:`, statoMessage);
+					
+					aedes.publish({
+						topic: 'mobishare/mezzi/stato',
+						payload: JSON.stringify(statoMessage),
+						qos: 1,
+						retain: true
+					});
+					
+					console.log(`✅ Messaggio stato pubblicato per mezzo ${comando.mezzoId}`);
+				}
+				
+			} catch (err) {
+				console.error('Errore comando mezzo:', err.message);
+			}
+		}
+		
+		if (topic === 'mobishare/mezzi/prenotazione') {
+			try {
+				const prenotazione = JSON.parse(message);
+				console.log(`Prenotato mezzo ${prenotazione.mezzoId} da ${prenotazione.userId}`);
+				
+				const canUnlock = await verificaPrenotazione(prenotazione.userId, prenotazione.mezzoId);
+				
+				const response = {
+					mezzoId: prenotazione.mezzoId,
+					userId: prenotazione.userId,
+					autorizzato: canUnlock,
+					timestamp: new Date().toISOString()
+				};
+				
+				aedes.publish({
+					topic: 'mobishare/mezzi/risposta',
+					payload: JSON.stringify(response)
+				});
+				
+				if (canUnlock) {
+					// Sblocca il mezzo e aggiorna la luce
+					await updateVehicleStatus(prenotazione.mezzoId, 'In uso');
+					if (HUE_USERNAME) {
+						await updateMezzoLight(prenotazione.mezzoId, 'In uso');
+					}
+				}
+				
+			} catch (err) {
+				console.error('❌Errore prenotazione:', err.message);
+			}
+		}
+		
 	} catch (error) {
-		console.error('Error processing message:', error);
+		console.error('❌Error processing message:', error);
 	}
 });
 
+<<<<<<< HEAD
 async function waitForHueLinkButton(timeoutMs = 60000, intervalMs = 5000) {
 	const start = Date.now();
 	while (Date.now() - start < timeoutMs) {
@@ -230,29 +358,21 @@ async function syncHueLightsWithVehicles() {
   }
 }
 
+=======
+>>>>>>> dd2fc14977a16c8382daa6756713837de0a75f3a
 aedes.on('clientError', (client, err) => {
-	console.log(`Client error (${client?.id || 'unknown'}):`, err.message);
+	console.log(`❌ Client error (${client?.id || 'unknown'}):`, err.message);
 });
 
 aedes.on('connectionError', (client, err) => {
-	console.log(`Connection error (${client?.id || 'unknown'}):`, err.message);
+	console.log(`❌ Connection error (${client?.id || 'unknown'}):`, err.message);
 });
 
 aedes.on('clientDisconnect', (client) => {
-	console.log('Client disconnesso:', {
+	console.log('📤 Client disconnesso:', {
 		id: client.id,
 		userId: client.userId || 'non autenticato',
-		ruolo: client.ruolo || 'non definito',
-		ip: client.conn?.remoteAddress || 'indirizzo non disponibile'
-	});
-});
-
-aedes.on('clientDisconnect', (client) => {
-	console.log('Client disconnesso:', {
-		id: client.id,
-		userId: client.userId || 'non autenticato',
-		ruolo: client.ruolo || 'non definito',
-		ip: client.conn?.remoteAddress || 'indirizzo non disponibile'
+		ruolo: client.ruolo || 'non definito'
 	});
 });
 

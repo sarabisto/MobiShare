@@ -1,12 +1,9 @@
 <%- include('partials/header') %>
 <%- include('partials/navbar') %>
 <link rel="stylesheet" href="/css/index.css">
-<link rel="stylesheet" href="/css/index-gestore.css">
-<div class="full-page-background">
-    <img src="/images/bike_image.png" alt="Mobilità urbana condivisa" class="background-image">
-</div>
-<div class=" container-home">
-    <div class="container container-utente mt-4">
+
+<div class="container-home">
+    <div class="container">
         <% if (user.ruolo === 'utente' ) { %>
             <div class="row">
                 <div class="col-lg-12">
@@ -17,19 +14,25 @@
                 <div class="col-lg-12">
                 </div>
             </div>
-            <div class="div-1">
-                <div class="card col-md-12 custom-card-utente">
+            <div class="row">
+                <div class="card col-md-10 offset-md-1 custom-card-utente">
                     <div class="card-body p-0">
                         <div class="row g-0 row-credito">
-                            <div class="col-md-6 bordo">
+                            <div class="col-md-6 p-4 bordo">
                                 <div class="credito-box">
                                     <i class="fs-1 text-primary mb-3"></i>
                                     <h3 class="box">Credito attuale: <%= user.saldo %>€</h3>
-                                    <% if(user.stato_profilo === "sospeso" && user.saldo < 0 ){ %>
-                                        <a href="" class="btn btn-success button-utente"
-                                           data-bs-toggle="modal"
-                                           data-bs-target="#modalStatoNonAttivo">Ricarica
-                                        </a>
+                                    <% if(user.stato_profilo === "sospeso"){ %>
+                                        <% if(user.saldo < 0){ %>
+                                            <button class="btn btn-success button-utente"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalRicaricaStripe">Ricarica
+                                            </button>
+                                        <% }else{ %>
+                                            <button class="btn btn-secondary button-utente" disabled>
+                                                Credito sufficiente
+                                            </button>
+                                        <% } %>
                                     <% }else{ %>
                                         <form action="/gestione-credito" method="GET">
                                             <button class="btn btn-success button-utente"
@@ -47,68 +50,111 @@
                                 <% }else{ %>
                                     <div class="corsa-box">
                                         <h3 class="box">Vuoi avviare una corsa?</h3>
-                                        <a href="" class="btn btn-success button-utente"
-                                           data-bs-toggle="modal"
-                                           data-bs-target="#modalStatoNonAttivo">Avvia Corsa</a>
+                                        <button class="btn btn-success button-utente"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalStatoNonAttivo">Avvia Corsa</button>
                                     </div>
                                 <% } %>
-                                <!--MODAL USER SOSPESO-->
+
+                                <!-- MODAL RICARICA STRIPE -->
+                                <div class="modal fade" id="modalRicaricaStripe" tabindex="-1"
+                                     aria-labelledby="modalRicaricaStripeLabel" aria-hidden="true">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content">
+                                            <div class="modal-header">
+                                                <h5 class="modal-title" id="modalRicaricaStripeLabel">Ricarica Credito</h5>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                                            </div>
+                                            <div class="modal-body">
+                                                <div class="alert alert-info">
+                                                    <span class="material-icons me-2">info</span>
+                                                    Per sbloccare il tuo account, ricarica almeno <strong>€ <%= Math.abs(user.saldo).toFixed(2) %></strong>
+                                                </div>
+
+                                                <div class="mb-3">
+                                                    <label for="importoRicaricaStripe" class="form-label fw-bold">Importo da ricaricare:</label>
+                                                    <div class="input-group">
+                                                        <span class="input-group-text">€</span>
+                                                        <input type="number" class="form-control ricarica-input" id="importoRicaricaStripe"
+                                                               min="<%= Math.abs(user.saldo).toFixed(2) %>"
+                                                               max="100" step="0.01"
+                                                               value="<%= Math.abs(user.saldo).toFixed(2) %>" required>
+                                                    </div>
+                                                    <div class="form-text">
+                                                        Importo minimo: € <%= Math.abs(user.saldo).toFixed(2) %> | Massimo: € 100
+                                                    </div>
+                                                </div>
+
+                                                <!-- Form di pagamento Stripe -->
+                                                <form id="paymentFormStripe">
+                                                    <div class="mb-3">
+                                                        <label class="form-label fw-bold">Dati della carta</label>
+                                                        <div id="cardElementStripe" class="stripe-element"></div>
+                                                        <div id="cardErrorsStripe" class="text-danger mt-2 small"></div>
+                                                    </div>
+
+                                                    <button type="submit" id="submitButtonStripe" class="btn btn-success w-100 py-2">
+                                                        <span id="buttonTextStripe">Paga € <span id="importoDisplayStripe"><%= Math.abs(user.saldo).toFixed(2) %></span></span>
+                                                        <span id="spinnerStripe" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- MODAL USER SOSPESO -->
                                 <div class="modal fade" id="modalStatoNonAttivo" tabindex="-1"
                                      aria-labelledby="modalStatoNonAttivoLabel" aria-hidden="true">
                                     <div class="modal-dialog">
                                         <div class="modal-content">
                                             <div class="modal-header">
-                                                <h5 class="modal-title"
-                                                    id="modalStatoNonAttivoLabel">Attenzione</h5>
-                                                <button type="button" class="btn-close"
-                                                        data-bs-dismiss="modal"
-                                                        aria-label="Chiudi"></button>
+                                                <h5 class="modal-title" id="modalStatoNonAttivoLabel">Attenzione</h5>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
                                             </div>
-                                            <% if(user.stato_profilo === "sospeso" && user.saldo < 0){ %>
-                                                <form id="form-ricarica"
-                                                      action="/gestione-credito-sospeso" method="POST">
-                                                    <div class="modal-body">
-                                                        Il tuo profilo non è attivo. Non puoi avviare
-                                                        una corsa.<br>
-                                                        Per poter avviare una corsa, ricarica il tuo
-                                                        credito con un importo di almeno 30 minuti di
-                                                        utilizzo.<br>
-                                                        <label for="tipoMezzo"
-                                                               class="form-label mt-2">Seleziona il tipo di
-                                                            mezzo:</label>
+                                            <% if(user.stato_profilo === "sospeso"){ %>
+                                                <div class="modal-body">
+                                                    <% if(user.saldo < 0){ %>
+                                                        <div class="alert alert-warning">
+                                                            <strong>Account sospeso per credito insufficiente!</strong><br>
+                                                            Il tuo profilo non è attivo. Non puoi avviare una corsa.<br>
+                                                            Per poter avviare una corsa, ricarica il tuo credito con un importo di almeno 30 minuti di utilizzo.
+                                                        </div>
+                                                        <label for="tipoMezzo" class="form-label mt-2">Seleziona il tipo di mezzo:</label>
                                                         <select id="tipoMezzo" class="form-select">
-                                                            <option value="" selected disabled>-- Scegli
-                                                                mezzo --
-                                                            </option>
+                                                            <option value="" selected disabled>-- Scegli mezzo --</option>
                                                             <% tariffe.forEach(function(t) { %>
-                                                                <option value="<%= t.mezzo %>">
-                                                                    <%= t.mezzo %>
-                                                                </option>
+                                                                <option value="<%= t.mezzo %>"><%= t.mezzo %></option>
                                                             <% }); %>
                                                         </select>
-                                                        <input type="hidden" id="importoRicarica"
-                                                               name="importoRicarica" value="">
-                                                        <input type="hidden" id="saldoUtente"
-                                                               name="saldoUtente"
-                                                               value="<%= user.saldo %>">
-                                                        <div id="tariffe-mezzi"
-                                                             data-parcheggi='<%= JSON.stringify(tariffe) %>'
-                                                             hidden></div>
+                                                        <div id="tariffe-mezzi" data-parcheggi='<%= JSON.stringify(tariffe) %>' hidden></div>
                                                         <div id="totale-ricarica" class="mt-2"></div>
-                                                    </div>
-                                                    <div class="modal-footer">
-                                                        <button type="submit"
-                                                                class="btn btn-secondary">Ricarica
+                                                    <% }else{ %>
+                                                        <div class="alert alert-info">
+                                                            <strong>Account in attesa di riattivazione</strong><br>
+                                                            Il tuo account è stato sospeso per motivi amministrativi.<br>
+                                                            Attendi la riattivazione da parte dei gestori del sistema.
+                                                        </div>
+                                                        <div class="text-center mt-3">
+                                                            <i class="fas fa-clock fa-3x text-warning mb-3"></i>
+                                                            <p class="text-muted">Il nostro team sta verificando la tua situazione.<br>Riceverai una notifica quando l'account sarà riattivato.</p>
+                                                        </div>
+                                                    <% } %>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <% if(user.saldo < 0){ %>
+                                                        <button type="button" id="btnRicarica" class="btn btn-secondary"
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#modalRicaricaStripe"
+                                                                data-bs-dismiss="modal">
+                                                            Ricarica
                                                         </button>
-                                                        <button type="button" class="btn btn-secondary"
-                                                                data-bs-dismiss="modal">Chiudi
-                                                        </button>
-                                                    </div>
-                                                </form>
+                                                    <% } %>
+                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Chiudi</button>
+                                                </div>
                                             <% }else{ %>
                                                 <div class="modal-body">
-                                                    Il tuo profilo al momento non è attivo. Aspettare che il gestore
-                                                    riattivi il suo account per poter avviare una corsa.
+                                                    Il tuo profilo al momento non è attivo. Aspettare che il gestore riattivi il suo account per poter avviare una corsa.
                                                 </div>
                                             <% } %>
                                         </div>
@@ -123,25 +169,17 @@
                     </div>
                 </div>
             </div>
-            <div class="row mt-5 justify-content-center">
-                <div class="card col-md-12 custom-card-2 gran-box-2">
+            <div class="row mt-5">
+                <div class="card col-md-10 offset-md-1 custom-card-2">
                     <div class="card-body card-body-utente p-0">
-                        <div class="row row-2 g-0" style="height: 100%;">
-                            <div class="col-md-6 d-flex flex-column p-4 bordo">
-                                <div>
-                                    <i class="fs-1 text-primary mb-3"></i>
-                                    <h3>Punti fedeltà:</h3>
-                                    <div class="col-sm-8 value">
-                                        <%= user.puntiFedelta || 0 %>
-                                    </div>
-                                </div>
+                        <div class="row row-2 g-0">
+                            <div class="col-md-6 p-4 bordo d-flex align-items-center justify-content-between">
+                                <h3 class="mb-0">Punti fedeltà:</h3>
+                                <div class="value"><%= user.puntiFedelta || 0 %></div>
                             </div>
-                            <div class="col-md-6 p-4" style="height: 100%;">
-                                <i class="fs-1 text-primary mb-3"></i>
-                                <h3>Status:</h3>
-                                <div class="col-sm-8 value">
-                                    <%= user.stato_profilo || 'N/A' %>
-                                </div>
+                            <div class="col-md-6 p-4 d-flex align-items-center justify-content-between">
+                                <h3 class="mb-0">Status:</h3>
+                                <div class="value"><%= user.stato_profilo || 'N/A' %></div>
                             </div>
                         </div>
                     </div>
@@ -156,7 +194,7 @@
                 </div>
                 <div class="dashboard-card">
                     <h5 class="categoria">In ricarica</h5>
-                    <p class="quantita">7</p>
+                    <p class="quantita"><%= numeroMezziBatteriaScarica %></p>
                 </div>
                 <div class="dashboard-card">
                     <h5 class="categoria">Utenti sospesi</h5>
@@ -166,22 +204,18 @@
                 </div>
             </div>
             <div class="mt-5 div-cards">
-
-                <!-- Box 1 -->
                 <a href="/gestione-utenti-sospesi" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>
                         <h3>Gestione utenti sospesi</h3>
                     </div>
                 </a>
-                <!-- Box 2 -->
                 <a href="/stato-parcheggio" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>
                         <h3>Gestione parcheggi</h3>
                     </div>
                 </a>
-                <!-- Box 3 -->
                 <a href="/compiti-tecnici" class="link-box">
                     <div class="card card-box">
                         <i class="fs-1 text-primary"></i>
@@ -190,11 +224,156 @@
                 </a>
             </div>
         <% } %>
-
     </div>
 </div>
 
 <div id="parcheggi-data" data-parcheggi='<%= JSON.stringify(parcheggi) %>' hidden></div>
+
+<% if (stripePublishableKey) { %>
+    <script src="https://js.stripe.com/v3/"></script>
+    <script>
+		const stripe = Stripe('<%= stripePublishableKey %>');
+		let cardStripe;
+		let elementsStripe;
+
+		function initializeStripe() {
+			if (!elementsStripe) {
+				elementsStripe = stripe.elements();
+				cardStripe = elementsStripe.create('card', {
+					style: {
+						base: {
+							color: '#32325d',
+							fontFamily: '"Inter", sans-serif',
+							fontSize: '16px',
+							'::placeholder': {
+								color: '#aab7c4'
+							}
+						}
+					}
+				});
+			}
+		}
+
+		document.getElementById('modalRicaricaStripe').addEventListener('show.bs.modal', function () {
+			initializeStripe();
+			setTimeout(() => {
+				if (!cardStripe._element) {
+					cardStripe.mount('#cardElementStripe');
+				}
+			}, 100);
+		});
+
+		document.getElementById('modalRicaricaStripe').addEventListener('hidden.bs.modal', function () {
+			if (cardStripe && cardStripe._element) {
+				cardStripe.unmount();
+			}
+			document.getElementById('cardErrorsStripe').textContent = '';
+			document.getElementById('submitButtonStripe').disabled = false;
+			document.getElementById('buttonTextStripe').textContent = 'Paga € ' + document.getElementById('importoDisplayStripe').textContent;
+			document.getElementById('spinnerStripe').classList.add('d-none');
+		});
+
+		document.getElementById('importoRicaricaStripe').addEventListener('input', function() {
+			const importo = parseFloat(this.value) || 0;
+			document.getElementById('importoDisplayStripe').textContent = importo.toFixed(2);
+		});
+
+		document.getElementById('paymentFormStripe').addEventListener('submit', async (event) => {
+			event.preventDefault();
+
+			const importo = parseFloat(document.getElementById('importoRicaricaStripe').value);
+			const submitButton = document.getElementById('submitButtonStripe');
+			const buttonText = document.getElementById('buttonTextStripe');
+			const spinner = document.getElementById('spinnerStripe');
+
+			if (importo <= 0) {
+				document.getElementById('cardErrorsStripe').textContent = 'Importo non valido';
+				return;
+			}
+
+			submitButton.disabled = true;
+			buttonText.textContent = 'Elaborazione...';
+			spinner.classList.remove('d-none');
+
+			try {
+				const response = await fetch('/create-payment-intent', {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						amount: importo
+					}),
+				});
+
+				if (!response.ok) {
+					const errorData = await response.json();
+					throw new Error(errorData.error || 'Errore nella creazione del pagamento');
+				}
+
+				const { clientSecret, paymentIntentId } = await response.json();
+
+				const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+					payment_method: {
+						card: cardStripe,
+					}
+				});
+
+				if (error) {
+					document.getElementById('cardErrorsStripe').textContent = error.message;
+					submitButton.disabled = false;
+					buttonText.textContent = 'Paga € ' + importo.toFixed(2);
+					spinner.classList.add('d-none');
+				} else if (paymentIntent.status === 'succeeded') {
+					const confirmResponse = await fetch('/conferma-ricarica-stripe', {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify({
+							amount: importo,
+							paymentIntentId: paymentIntentId
+						}),
+					});
+
+					if (confirmResponse.ok) {
+						const modal = bootstrap.Modal.getInstance(document.getElementById('modalRicaricaStripe'));
+						modal.hide();
+
+						alert('Ricarica effettuata con successo! Attendi la riattivazione del\' tuo account da parte dell\'assistenza.');
+						window.location.reload();
+					} else {
+						throw new Error('Errore nella conferma del pagamento');
+					}
+				}
+			} catch (error) {
+				console.error('Errore:', error);
+				document.getElementById('cardErrorsStripe').textContent = 'Errore durante il pagamento. Riprova.';
+				submitButton.disabled = false;
+				buttonText.textContent = 'Paga € ' + importo.toFixed(2);
+				spinner.classList.add('d-none');
+			}
+		});
+
+		// Validazione importo ricarica
+		const importoInput = document.getElementById('importoRicaricaStripe');
+		if (importoInput) {
+			importoInput.addEventListener('change', function() {
+				const min = parseFloat(this.min);
+				const max = parseFloat(this.max);
+				let value = parseFloat(this.value);
+
+				if (value < min) {
+					this.value = min.toFixed(2);
+				} else if (value > max) {
+					this.value = max.toFixed(2);
+				}
+				document.getElementById('importoDisplayStripe').textContent = this.value;
+			});
+		}
+    </script>
+<% } %>
+
 <script src="/js/mappa.js"></script>
 <script src="/js/index.js"></script>
 <%- include('partials/footer') %>

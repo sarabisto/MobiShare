@@ -1,17 +1,3 @@
-html, body {
-    height: 100%;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    background: url('../images/background_navbar.png') no-repeat center center fixed;
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-attachment: fixed;
-    font-family: 'Inter', sans-serif;
-    min-height: 100vh;
-}
-
 main {
     flex: 1;
 }
@@ -47,26 +33,27 @@ main {
 .btn-success:hover {
     background-color: #5a8f6a;
 }
+
 .d-flex.gap-3 {
     gap: 1rem;
 }
 
-.parking-button{
+.parking-button {
     display: flex;
     justify-content: space-evenly;
 }
 
-.modifybutton{
+.modifybutton {
     display: flex;
-   justify-content: space-around;
+    justify-content: space-around;
 }
 
-.deletebutton{
-   justify-self: center;
-   border-radius: 10px !important;
+.deletebutton {
+    justify-self: center;
+    border-radius: 10px !important;
 }
 
-.dbutton{
+.dbutton {
     justify-self: center;
     border-radius: 10px !important;
 }

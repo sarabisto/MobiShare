@@ -1,26 +1,47 @@
 const admin = require('firebase-admin');
 
-async function updateVehicleStatus(vehicleId, statusData) {
+async function updateVehicleStatus(mezzoId, status) {
 	try {
-		const updateData = {
-			...statusData,
-			lastUpdated: admin.firestore.FieldValue.serverTimestamp()
-		};
+		if (global.ignoreNextFirestoreUpdate) {
+			global.ignoreNextFirestoreUpdate();
+		}
 		
-		await admin.firestore().collection('vehicles')
-		.doc(vehicleId)
-		.update({
-			status: updateData
-		});
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzoId))
+			.limit(1)
+			.get();
 		
-		console.log(`Vehicle ${vehicleId} status updated`);
-		return true;
+		if (!mezziSnap.empty) {
+			await mezziSnap.docs[0].ref.update({
+				stato: status,
+				ultimoAggiornamento: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			if (global.aedesInstance) {
+				const statoMessage = {
+					mezzoId: Number(mezzoId),
+					stato: status,
+					timestamp: new Date().toISOString(),
+					source: 'firestore_sync'
+				};
+				
+				global.aedesInstance.publish({
+					topic: 'mobishare/mezzi/stato',
+					payload: JSON.stringify(statoMessage)
+				});
+			}
+			
+			return true;
+		}
+		return false;
 	} catch (error) {
-		console.error(`Error updating vehicle ${vehicleId} status:`, error);
+		console.error(`Errore aggiornamento mezzo ${mezzoId}:`, error);
 		return false;
 	}
 }
 
+<<<<<<< HEAD
 async function getVehicleCount() {
   try {
     const snapshot = await admin.firestore().collection('mezzi').get();
@@ -35,5 +56,45 @@ async function getVehicleCount() {
 module.exports = {
   updateVehicleStatus,
   getVehicleCount
+=======
+async function verificaPrenotazione(userId, mezzoId) {
+	try {
+		// Verifica credito utente
+		const userDoc = await admin.firestore().collection('users').doc(userId).get();
+		if (!userDoc.exists) return false;
+		
+		const userData = userDoc.data();
+		if (userData.saldo <= 0 || userData.stato_profilo === 'sospeso') {
+			return false;
+		}
+		
+		// Verifica disponibilità mezzo
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzoId))
+			.limit(1)
+			.get();
+		
+		if (mezziSnap.empty) return false;
+		
+		const mezzo = mezziSnap.docs[0].data();
+		if (mezzo.stato !== 'Disponibile') return false;
+		
+		if (mezzo.isElettrico && (mezzo.batteria || 0) < 10) {
+			return false;
+		}
+		
+		return true;
+	} catch (error) {
+		console.error('Errore verifica prenotazione:', error);
+		return false;
+	}
+}
+
+
+module.exports = {
+	updateVehicleStatus,
+	verificaPrenotazione
+>>>>>>> dd2fc14977a16c8382daa6756713837de0a75f3a
 };
 

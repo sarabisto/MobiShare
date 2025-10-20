@@ -1,9 +1,8 @@
-body{
+body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     background: url('../images/Background.png') no-repeat center center fixed;
     background-size: cover;
 }
-
 
 .itim-regular {
     font-family: "Itim", cursive;
@@ -38,7 +37,7 @@ body{
     font-size: 5rem;
     font-weight: 500;
     font-family: 'Itim';
-    color:#000;
+    color: #000;
     margin-bottom: 0.5rem;
 }
 
@@ -46,11 +45,11 @@ body{
     font-size: 2rem;
     font-family: 'Itim';
     font-weight: 400;
-    color:#000;
+    color: #000;
 }
 
 .login-form-container {
-    flex: 0 0 380px;
+    flex: 0 0 410px;
     background-color: #fff;
     border-radius: 1.3em;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);

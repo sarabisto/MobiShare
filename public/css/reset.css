@@ -1,7 +1,8 @@
-body{
+body {
     background: url('../images/reset_password.png') no-repeat center center fixed;
     background-size: cover;
 }
+
 .card {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     border-radius: 1.3em;
@@ -9,7 +10,7 @@ body{
     border: none;
 }
 
-.div-reset{
+.div-reset {
     width: 100%;
 }
 
@@ -37,8 +38,8 @@ body{
     background-color: #6da97b !important;
     color: black !important;
     font-family: 'Itim', cursive;
-    border-top-left-radius: 1.3em!important;
-    border-top-right-radius: 1.3em!important;
+    border-top-left-radius: 1.3em !important;
+    border-top-right-radius: 1.3em !important;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }
@@ -104,6 +105,6 @@ body{
 .container {
     min-height: 100vh;
     display: flex;
-    justify-content: center; /* centra orizzontalmente */
-    align-items: center;     /* centra verticalmente */
+    justify-content: center;
+    align-items: center;
 }

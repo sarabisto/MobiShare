@@ -18,6 +18,7 @@ dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 3000;
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 // Load service account for Firebase Admin SDK
 const serviceAccount = require('./serviceAccountKey.json');
@@ -45,10 +46,15 @@ const MQTT_PORT = process.env.MQTT_PORT || 1883;
 
 let mqttClient;
 
-async function connectMqttClient(userId) {
+async function connectMqttClient(userId, ruolo) {
 	try {
 		if (!userId) {
 			throw new Error('User ID non fornito per la connessione MQTT');
+		}
+		
+		if (ruolo !== 'gestore' && mqttClient && mqttClient.connected) {
+			mqttClient.end();
+			return;
 		}
 		
 		const customToken = await admin.auth().createCustomToken(userId);
@@ -67,16 +73,24 @@ async function connectMqttClient(userId) {
 		
 		mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
 			username: userId,
-			password: idToken
+			password: idToken,
+			reconnectPeriod: 0 // Disabilita riconnessione automatica
 		});
 		
 		mqttClient.on('connect', () => {
-			console.log(`Utente ${userId} connesso al broker MQTT`);
-			mqttClient.subscribe('mobishare/test', (err) => {
+			console.log(`Utente ${userId} (${ruolo}) connesso al broker MQTT`);
+			
+			if (ruolo === 'gestore') {
+				mqttClient.subscribe('mobishare/mezzi/comando', (err) => {
+					if (err) {
+						console.error('Errore nella sottoscrizione al topic comandi:', err);
+					}
+				});
+			}
+			
+			mqttClient.subscribe(['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche'], (err) => {
 				if (err) {
-					console.error('Errore nella sottoscrizione al topic di test:', err);
-				} else {
-					console.log('Sottoscritto al topic mobishare/test');
+					console.error('Errore nella sottoscrizione ai topic generali:', err);
 				}
 			});
 		});
@@ -86,7 +100,7 @@ async function connectMqttClient(userId) {
 		});
 		
 		mqttClient.on('error', (err) => {
-			console.error(`Errore nella connessione MQTT per ${userId}:`, err);
+			console.error(`Errore MQTT per ${userId}:`, err.message);
 		});
 		
 		mqttClient.on('close', () => {
@@ -94,13 +108,10 @@ async function connectMqttClient(userId) {
 		});
 		
 	} catch (error) {
-		console.error(`Errore nella connessione al broker MQTT per ${userId}:`, error);
-		console.log('Tentativo di riconnessione tra 5 secondi...');
-		setTimeout(() => connectMqttClient(userId), 5000);
+		console.error(`Errore connessione MQTT per ${userId}:`, error.message);
 	}
 }
 
-//connectMqttClient();
 module.exports.mqttClient = mqttClient;
 
 //--------------------------------------------------------------------------------------------------
@@ -121,25 +132,8 @@ app.use(session({
 	}
 }));
 
-// Flash message middleware
 app.use((req, res, next) => {
-	res.locals.success = req.session.success;
-	res.locals.error = req.session.error;
-	res.locals.errors = req.session.errors;
-	res.locals.formData = req.session.formData;
-
-	// Clear flash messages after they've been used
-	delete req.session.success;
-	delete req.session.error;
-	delete req.session.errors;
-	delete req.session.formData;
-
-	next();
-});
-
-// Middleware to pass Firebase configuration to templates
-app.use((req, res, next) => {
-	// Create a client-side Firebase configuration object from environment variables
+	// Firebase config
 	res.locals.firebaseConfig = {
 		apiKey: process.env.FIREBASE_API_KEY,
 		authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -149,25 +143,30 @@ app.use((req, res, next) => {
 		appId: process.env.FIREBASE_APP_ID,
 		measurementId: process.env.FIREBASE_MEASUREMENT_ID
 	};
-
-	if (!process.env.FIREBASE_API_KEY) {
-		console.warn('FIREBASE_API_KEY not found in environment variables. Client-side Firebase will not work correctly.');
-	}
-
+	
+	// Flash messages
+	res.locals.success = req.session.success;
+	res.locals.error = req.session.error;
+	res.locals.errors = req.session.errors;
+	res.locals.formData = req.session.formData;
+	
+	// Clear flash messages
+	['success', 'error', 'errors', 'formData'].forEach(key => delete req.session[key]);
+	
 	next();
 });
 
 // Middleware per verificare l'autenticazione
 const checkAuth = async (req, res, next) => {
 	const sessionCookie = req.cookies.session || '';
-
+	
 	if (sessionCookie) {
 		try {
 			const { success, user, error } = await verifySessionCookie(sessionCookie);
-
+			
 			if (success) {
 				const userDoc = await admin.firestore().collection('users').doc(user.uid).get();
-
+				
 				if (userDoc.exists) {
 					req.user = {
 						uid: user.uid,
@@ -189,91 +188,147 @@ const checkAuth = async (req, res, next) => {
 	} else {
 		req.user = null;
 	}
+	
+	next();
+};
 
+const requireGestore = (req, res, next) => {
+	if (!req.user) {
+		req.session.error = 'Accesso non autorizzato. Effettua il login.';
+		return res.redirect('/login');
+	}
+	
+	if (req.user.ruolo !== 'gestore') {
+		req.session.error = 'Accesso riservato ai gestori del sistema.';
+		return res.redirect('/');
+	}
+	
 	next();
 };
 
 app.use(checkAuth);
 
-// funzioni
-
 //funzione per la geolicalizzazione degli indirizzi dei parcheggi
 async function getCoordinates(via) {
-    try {
-        const response = await axios.get('https://nominatim.openstreetmap.org/search', {
-            params: {
-                q: `${via}, Vercelli, Italia`,
-                format: 'json',
-                limit: 1
-            }
-        });
-
-        if (response.data.length > 0) {
-            const { lat, lon } = response.data[0];
-            return { lat: parseFloat(lat), lon: parseFloat(lon) };
-        } else {
-            console.error(`Indirizzo non trovato: ${via}`);
-            return null;
-        }
-    } catch (error) {
-        console.error('Errore durante il geocoding:', error);
-        return null;
+	try {
+		const response = await axios.get('https://nominatim.openstreetmap.org/search', {
+			params: {
+				q: `${via}, Vercelli, Italia`,
+				format: 'json',
+				limit: 1
+			}
+		});
+		
+		if (response.data.length > 0) {
+			const { lat, lon } = response.data[0];
+			return { lat: parseFloat(lat), lon: parseFloat(lon) };
+		} else {
+			console.error(`Indirizzo non trovato: ${via}`);
+			return null;
+		}
+	} catch (error) {
+		console.error('Errore durante il geocoding:', error);
+		return null;
 	}
 }
 
-async function getCollectionData(collectionName) {
-	const snapshot = await admin.firestore().collection(collectionName).get();
-	return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-}
-
-module.exports = { getCollectionData };
+const db = admin.firestore();
+const firestoreHelpers = {
+	getCollection: async (collectionName) => {
+		const snapshot = await db.collection(collectionName).get();
+		return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+	},
+	
+	getDoc: async (collectionName, docId) => {
+		const doc = await db.collection(collectionName).doc(docId).get();
+		return doc.exists ? { id: doc.id, ...doc.data() } : null;
+	},
+	
+	getWhere: async (collectionName, field, operator, value) => {
+		const snapshot = await db.collection(collectionName).where(field, operator, value).get();
+		return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+	},
+	getLastDoc: async (collectionName, orderByField = 'id') => {
+		const snapshot = await db.collection(collectionName)
+			.orderBy(orderByField, 'desc')
+			.limit(1)
+			.get();
+		return snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
+	},
+	updateByNumericId: async (collectionName, numericIdField, numericIdValue, updateData) => {
+		const snapshot = await db.collection(collectionName)
+			.where(numericIdField, '==', numericIdValue)
+			.get();
+		
+		if (snapshot.empty) {
+			throw new Error(`Documento non trovato in ${collectionName} con ${numericIdField} = ${numericIdValue}`);
+		}
+		
+		const doc = snapshot.docs[0];
+		await doc.ref.update(updateData);
+		
+		return { id: doc.id, ...updateData };
+	},
+	getDocIdByNumericId: async (collectionName, numericIdField, numericIdValue) => {
+		const snapshot = await db.collection(collectionName)
+			.where(numericIdField, '==', numericIdValue)
+			.limit(1)
+			.get();
+		
+		if (snapshot.empty) {
+			return null;
+		}
+		return snapshot.docs[0].id;
+	}
+};
 
 app.use((req, res, next) => {
-    res.locals.user = req.user;
-    next();
+	res.locals.user = req.user;
+	next();
 });
 
 app.get('/', async (req, res) => {
 	if (req.user == null) {
 		res.redirect('login');
 	} else {
-
-		try{
-			const mezzi = await getCollectionData('mezzi');
-
-			const parcheggiSnapshot = await admin.firestore().collection('parcheggi').get();
-            const parcheggi = parcheggiSnapshot.docs.map(doc => {
-				const data = doc.data();
-                const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === data.id && m.stato === 'Disponibile').length;
-                return{
-					id: doc.id,
-					...data,
-					mezziDisponibili
-				}
-            });
-
-			const utentiSospesiSnapshot = await admin.firestore().collection('users').where('stato_profilo', '==', 'sospeso').get();
-        	const numeroUtentiSospesi = utentiSospesiSnapshot.size;
+		try {
+			const [mezzi, parcheggiSnapshot, utentiSospesiSnapshot, tariffeSnapshot, danniSnap] = await Promise.all([
+				firestoreHelpers.getCollection('mezzi'),
+				firestoreHelpers.getCollection('parcheggi'),
+				firestoreHelpers.getWhere('users', 'stato_profilo', '==', 'sospeso'),
+				firestoreHelpers.getCollection('tariffe'),
+				firestoreHelpers.getCollection('danni')
+			]);
 			
-			const tariffeSnapshot = await admin.firestore().collection('tariffe').get();
-			const tariffe = tariffeSnapshot.docs.map(doc => doc.data());
-
-			const danniSnap = await admin.firestore().collection('danni').get();
-			const danni = danniSnap.docs.map(doc => doc.data());
-			const mezziInManutenzione = new Set(danni.map(d => d.mezzoId));
-			const numeroMezziInManutenzione = mezziInManutenzione.size;
-
+			const parcheggi = parcheggiSnapshot.map(parcheggio => {
+				const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === parcheggio.id && m.stato === 'Disponibile').length;
+				return {
+					...parcheggio,
+					mezziDisponibili
+				};
+			});
+			
+			const numeroUtentiSospesi = utentiSospesiSnapshot.length;
+			const tariffe = tariffeSnapshot;
+			
+			const mezziBatteriaScarica = danniSnap.filter(d => d.tipoDanno && d.tipoDanno.includes('Batteria scarica'));
+			const numeroMezziBatteriaScarica = new Set(mezziBatteriaScarica.map(d => d.mezzoId)).size;
+			const mezziInManutenzione = new Set(danniSnap.map(d => d.mezzoId));
+			const numeroMezziInManutenzione = mezziInManutenzione.size - numeroMezziBatteriaScarica;
+			
 			res.render('index', {
 				title: 'MobiShare - Home',
 				currentPage: 'home',
-				numeroUtentiSospesi: numeroUtentiSospesi,
+				numeroUtentiSospesi,
 				parcheggi,
 				tariffe,
-				numeroMezziInManutenzione
+				numeroMezziInManutenzione,
+				numeroMezziBatteriaScarica,
+				stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 			});
-		}catch (error) {
-			console.error('Errore nel recupero degli utenti sospesi:', error);
-			req.session.error = 'Errore nel recupero degli utenti sospesi';
+		} catch (error) {
+			console.error('Errore nel recupero dei dati:', error);
+			req.session.error = 'Errore nel caricamento della pagina';
 			return res.redirect('/');
 		}
 	}
@@ -287,310 +342,241 @@ app.get('/reset-password', (req, res) => {
 });
 
 app.get('/gestione-credito', async (req, res) => {
-  if (!req.user) return res.redirect('/login');
-
-  try {
-    let dbRicariche = admin.firestore().collection('ricariche')
-      .where('userId','==', req.user.uid)
-      .orderBy('data', 'desc')
-      .get();
-
-    dbRicariche = await dbRicariche;
-    const listaRicariche = dbRicariche.docs.map(doc => ({
-      data: doc.data().data.toDate().toLocaleString('it-IT'),
-      importo: doc.data().importo
-    }));
-
-    res.render('gestione-credito', {
-      title: 'Gestione Credito',
-      currentPage: null,
-      ricariche: listaRicariche,
-      need: req.query.need || null,
-      returnTo: req.query.return || null
-    });
-  } catch (error) {
-    console.error('Errore nel recupero del saldo utente:', error);
-    res.status(500).send('Errore interno del server');
-  }
+	if (!req.user) return res.redirect('/login');
+	
+	try {
+		const ricariche = await firestoreHelpers.getWhere('ricariche', 'userId', '==', req.user.uid);
+		const listaRicariche = ricariche
+			.sort((a, b) => b.data.toDate() - a.data.toDate())
+			.map(doc => ({
+				data: doc.data.toDate().toLocaleString('it-IT'),
+				importo: doc.importo,
+				metodo: doc.metodo || 'Ricarica'
+			}));
+		
+		res.render('gestione-credito', {
+			title: 'Gestione Credito',
+			currentPage: null,
+			ricariche: listaRicariche,
+			need: req.query.need || null,
+			returnTo: req.query.return || null,
+			stripeAmount: null,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
+		});
+	} catch (error) {
+		console.error('Errore nel recupero del saldo utente:', error);
+		res.status(500).send('Errore interno del server');
+	}
 });
 
 app.post('/gestione-credito', async (req, res) => {
-  if (!req.user) return res.redirect('/login');
-
-  try {
-    const totaleRicarica = Number(req.body.valoredacaricare);
-    const returnTo = req.query.return || req.body.return || null;
-
-    if (totaleRicarica <= 0) {
-      req.session.error = 'L\'importo deve essere maggiore di 0';
-      return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
-    }
-
-    const userRef = admin.firestore().collection('users').doc(req.user.uid);
-    await userRef.update({ saldo: admin.firestore.FieldValue.increment(totaleRicarica) });
-
-    await admin.firestore().collection('ricariche').add({
-      userId: req.user.uid,
-      importo: totaleRicarica,
-      data: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    req.user.saldo = (req.user.saldo || 0) + totaleRicarica;
-
-    if (returnTo) {
-      // 🔁 Torna a finalizzare la corsa (o alla vista richiedente)
-      return res.redirect(returnTo);
-    }
-
-    // fallback: render come prima
-    let storicoRicariche = await admin.firestore().collection('ricariche')
-      .where('userId', '==', req.user.uid)
-      .orderBy('data', 'desc').get();
-
-    const ricariche = storicoRicariche.docs.map(doc => ({
-      data: doc.data().data.toDate().toLocaleString('it-IT'),
-      importo: doc.data().importo
-    }));
-
-    return res.render('gestione-credito', {
-      title: 'Gestione Credito',
-      currentPage: null,
-      ricariche,
-      success: 'Ricarica effettuata con successo'
-    });
-
-  } catch (error) {
-    console.error('Errore durante la ricarica:', error);
-    req.session.error = 'Errore durante la ricarica. Riprova più tardi.';
-    res.redirect('/gestione-credito');
-  }
+	if (!req.user) return res.redirect('/login');
+	
+	try {
+		const totaleRicarica = Number(req.body.valoredacaricare);
+		const returnTo = req.query.return || req.body.return || null;
+		
+		if (totaleRicarica <= 0) {
+			req.session.error = 'L\'importo deve essere maggiore di 0';
+			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
+		}
+		
+		if (totaleRicarica > 1000) {
+			req.session.error = 'L\'importo massimo per una ricarica è di €1000';
+			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
+		}
+		
+		let dbRicariche = await admin.firestore().collection('ricariche')
+			.where('userId','==', req.user.uid)
+			.orderBy('data', 'desc')
+			.get();
+		
+		const listaRicariche = dbRicariche.docs.map(doc => ({
+			data: doc.data().data.toDate().toLocaleString('it-IT'),
+			importo: doc.data().importo,
+			metodo: doc.data().metodo || 'Ricarica'
+		}));
+		
+		res.render('gestione-credito', {
+			title: 'Gestione Credito',
+			currentPage: null,
+			ricariche: listaRicariche,
+			need: req.query.need || null,
+			returnTo: returnTo,
+			stripeAmount: totaleRicarica,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
+		});
+		
+	} catch (error) {
+		console.error('Errore durante la ricarica:', error);
+		req.session.error = 'Errore durante la ricarica. Riprova più tardi.';
+		res.redirect('/gestione-credito');
+	}
 });
 
-app.post('/paga-dopo', async (req, res) => {
-  const { rideId, parcheggioArrivo, feedback, batteria, danni, dannoAltro } = req.body;
-  const uid = req.user?.uid;
-  if (!uid) return res.redirect('/login');
-  if (!rideId) {
-    req.session.error = 'ID corsa mancante';
-    return res.redirect('/avvia-corsa');
-  }
-
-  try {
-    const rideRef = admin.firestore().collection('rides').doc(rideId);
-    const rideDoc = await rideRef.get();
-    if (!rideDoc.exists) {
-      req.session.error = 'Corsa non trovata';
-      return res.redirect('/avvia-corsa');
-    }
-    const rideData = rideDoc.data();
-    if (rideData.userId !== uid) {
-      req.session.error = 'Accesso non autorizzato a questa corsa';
-      return res.redirect('/avvia-corsa');
-    }
-    if (rideData.status !== 'in_riepilogo' && rideData.status !== 'pending_payment') {
-      req.session.error = 'Corsa non valida per la chiusura con debito';
-      return res.redirect('/avvia-corsa');
-    }
-
-    // Aggiorna dettagli corsa (come in conferma)
-    let danniMultipli = danni || [];
-    if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
-    if (dannoAltro?.trim()) danniMultipli.push(dannoAltro.trim());
-
-    await rideRef.update({
-      parcheggioArrivo: Number(parcheggioArrivo),
-      batteria: batteria ? Number(batteria) : null,
-      danni: danniMultipli.join(', '),
-      feedback: feedback || '',
-    });
-
-    // Registra danni segnalati
-    const userDoc = await admin.firestore().collection('users').doc(uid).get();
-    const nomeUtente = userDoc.exists ? userDoc.data().nome : uid;
-    if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
-      for (const tipoDanno of danniMultipli) {
-        if (tipoDanno && tipoDanno.trim()) {
-          await admin.firestore().collection('danni').add({
-            mezzoId: rideData.mezzoId,
-            parcheggio: Number(parcheggioArrivo),
-            tipoDanno: tipoDanno.trim(),
-            segnalatoDa: nomeUtente,
-            dataSegnalazione: admin.firestore.FieldValue.serverTimestamp(),
-            rideId
-          });
-        }
-      }
-    }
-
-    // Aggiorna mezzo (coerente con i danni)
-    const mezzoSnap = await admin.firestore()
-      .collection('mezzi')
-      .where('id', '==', rideData.mezzoId)
-      .limit(1)
-      .get();
-    let nuovoStatoMezzo = (danniMultipli.length > 0 && danniMultipli[0] !== '') ? 'Non disponibile' : 'Disponibile';
-    if (!mezzoSnap.empty) {
-      await mezzoSnap.docs[0].ref.update({
-        stato: nuovoStatoMezzo,
-        id_parcheggio: Number(parcheggioArrivo),
-        ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
-      });
-    }
-
-    // Calcola debito e sospendi
-    const costo = rideData.costo || 0;
-    const saldoAttuale = (userDoc.data()?.saldo || 0);
-    const saldoPost = Number((saldoAttuale - costo).toFixed(2));
-    const debito = Math.abs(Math.min(saldoPost, 0));
-
-    // Sospendi utente e registra sospensione
-    const userRef = admin.firestore().collection('users').doc(uid);
-    await userRef.update({
-      stato_profilo: 'sospeso'
-    });
-    await admin.firestore().collection('utentiSospesi').doc(uid).set({
-      email: userDoc.data()?.email || '',
-      nome: userDoc.data()?.nome || '',
-      dataSospensione: admin.firestore.FieldValue.serverTimestamp(),
-      saldo: saldoPost
-    });
-
-    // Chiudi corsa con debito (NON scalare saldo qui)
-    await rideRef.update({
-      status: 'completata',
-      dataCompletamento: admin.firestore.FieldValue.serverTimestamp(),
-      debito: debito
-    });
-
-    if (req.user) req.user.stato_profilo = 'sospeso';
-
-    // Vai al profilo con stato sospeso
-    return res.redirect('/profile');
-
-  } catch (error) {
-    console.error('Errore paga-dopo:', error);
-    req.session.error = 'Errore nella chiusura con debito';
-    return res.redirect('/avvia-corsa');
-  }
+// endpoint pagamento Stripe
+app.post('/conferma-ricarica-stripe', async (req, res) => {
+	if (!req.user) {
+		req.session.error = 'Utente non autenticato';
+		return res.redirect('/gestione-credito');
+	}
+	
+	try {
+		const { amount, paymentIntentId } = req.body;
+		const totaleRicarica = Number(amount);
+		
+		const userRef = admin.firestore().collection('users').doc(req.user.uid);
+		await userRef.update({
+			saldo: admin.firestore.FieldValue.increment(totaleRicarica)
+		});
+		
+		await admin.firestore().collection('ricariche').add({
+			userId: req.user.uid,
+			importo: totaleRicarica,
+			data: admin.firestore.FieldValue.serverTimestamp(),
+			metodo: 'Stripe',
+			paymentIntentId: paymentIntentId,
+			status: 'completed'
+		});
+		
+		req.user.saldo = (req.user.saldo || 0) + totaleRicarica;
+		req.session.success = `Ricarica di €${totaleRicarica} effettuata con successo!`;
+		res.json({
+			success: true,
+			message: 'Ricarica effettuata con successo!',
+			newBalance: req.user.saldo
+		});
+		
+	} catch (error) {
+		console.error('Errore conferma ricarica Stripe:', error);
+		req.session.error = 'Errore durante la conferma della ricarica: ' + error.message;
+		res.status(500).json({ error: 'Errore durante la conferma della ricarica' });
+	}
 });
-
 
 app.get('/profile', (req, res) => {
 	if (!req.user) {
 		return res.redirect('/login');
 	}
-
+	
 	res.render('profile', {
 		title: 'Profilo Utente',
 		currentPage: 'profile'
-    });
-});
-
-app.get('/contatti', (req, res) => {
-	res.render('contatti', {
-		title: 'MobiShare - Contatti',
-		currentPage: 'home'
 	});
 });
 
+app.get('/rate', async (req, res) => {
+	try {
+		const tariffe = await firestoreHelpers.getCollection('tariffe');
+		
+		res.render('rate', {
+			title: 'Tariffe',
+			currentPage: 'rate',
+			tariffe: tariffe
+		});
+	} catch (error) {
+		console.error('Errore nel recuperare le tariffe:', error);
+		req.session.error = 'Errore nel recupero delle tariffe';
+		return res.redirect('/rate');
+	}
+});
+
 app.get('/shop', async (req, res) => {
-  try {
-    const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
-    const shopItems = shopSnap.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
-
-    res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
-
-  } catch (error) {
-    console.error('Errore nel recupero degli item dello shop:', error);
-    res.status(500).send('Errore nel recupero degli item dello shop');
-  }
+	try {
+		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
+		const shopItems = shopSnap.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+		
+		res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
+		
+	} catch (error) {
+		console.error('Errore nel recupero degli item dello shop:', error);
+		res.status(500).send('Errore nel recupero degli item dello shop');
+	}
 });
+
 app.post('/shop/redeem', async (req, res) => {
-  if (!req.user) {
-    return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
-  }
-
-  try {
-    const { pacchettoId } = req.body;
-    const userRef = admin.firestore().collection('users').doc(req.user.uid);
-
-    // Recupero pacchetto shop
-    const pacchettoRef = admin.firestore().collection('shop').doc(pacchettoId);
-    const pacchettoSnap = await pacchettoRef.get();
-
-    if (!pacchettoSnap.exists) {
-      return res.status(404).json({ error: 'Pacchetto non trovato' });
-    }
-
-    const pacchetto = pacchettoSnap.data();
-
-    // Recupero utente
-    const userSnap = await userRef.get();
-    if (!userSnap.exists) {
-      return res.status(404).json({ error: 'Utente non trovato' });
-    }
-
-    const userData = userSnap.data();
-
-    // Controllo punti
-    if (userData.puntiFedelta < pacchetto.credito) {
-      return res.status(400).json({ error: 'Punti insufficienti per riscattare questo pacchetto' });
-    }
-
-    // Aggiorno utente:
-    // - sottraggo i punti fedeltà
-    // - aggiungo credito al saldo
-    await userRef.update({
-      puntiFedelta: userData.puntiFedelta - pacchetto.credito,
-      saldo: admin.firestore.FieldValue.increment(pacchetto.costo) // accredito €
-    });
-
-    // Registro il riscatto
-    await admin.firestore().collection('redemptions').add({
-      userId: req.user.uid,
-      pacchettoId,
-      creditoSpeso: pacchetto.credito,
-      valoreCredito: pacchetto.costo,
-      data: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    // Risposta al client con i nuovi valori
-    res.json({
-      success: true,
-      newPoints: userData.puntiFedelta - pacchetto.credito,
-      newSaldo: (userData.saldo || 0) + pacchetto.costo
-    });
-
-  } catch (error) {
-    console.error('Errore nel riscatto:', error);
-    res.status(500).json({ error: 'Errore durante il riscatto' });
-  }
+	if (!req.user) {
+		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
+	}
+	
+	try {
+		const { pacchettoId } = req.body;
+		const userRef = admin.firestore().collection('users').doc(req.user.uid);
+		
+		const pacchettoRef = admin.firestore().collection('shop').doc(pacchettoId);
+		const pacchettoSnap = await pacchettoRef.get();
+		
+		if (!pacchettoSnap.exists) {
+			return res.status(404).json({ error: 'Pacchetto non trovato' });
+		}
+		
+		const pacchetto = pacchettoSnap.data();
+		
+		// Recupero utente
+		const userSnap = await userRef.get();
+		if (!userSnap.exists) {
+			return res.status(404).json({ error: 'Utente non trovato' });
+		}
+		
+		const userData = userSnap.data();
+		
+		// Controllo punti
+		if (userData.puntiFedelta < pacchetto.credito) {
+			return res.status(400).json({ error: 'Punti insufficienti per riscattare questo pacchetto' });
+		}
+		
+		// Aggiorno utente:
+		// - sottraggo i punti fedeltà
+		// - aggiungo credito al saldo
+		await userRef.update({
+			puntiFedelta: userData.puntiFedelta - pacchetto.credito,
+			saldo: admin.firestore.FieldValue.increment(pacchetto.costo) // accredito €
+		});
+		
+		// Registro il riscatto
+		await admin.firestore().collection('redemptions').add({
+			userId: req.user.uid,
+			pacchettoId,
+			creditoSpeso: pacchetto.credito,
+			valoreCredito: pacchetto.costo,
+			data: admin.firestore.FieldValue.serverTimestamp()
+		});
+		
+		// Risposta al client con i nuovi valori
+		res.json({
+			success: true,
+			newPoints: userData.puntiFedelta - pacchetto.credito,
+			newSaldo: (userData.saldo || 0) + pacchetto.costo
+		});
+		
+	} catch (error) {
+		console.error('Errore nel riscatto:', error);
+		res.status(500).json({ error: 'Errore durante il riscatto' });
+	}
 });
-
-
 
 app.post('/sessionLogin', async (req, res) => {
 	const idToken = req.body.idToken;
-
+	
 	if (!idToken) {
 		console.error('No ID token provided');
 		return res.status(400).json({ status: 'error', message: 'No ID token provided' });
 	}
 	// Creo un cookie di sessione che dura 1 giorno
 	const expiresIn = 60 * 60 * 24  * 1000;
-
+	
 	try {
 		console.log('Creating session cookie from ID token...');
 		const { success, sessionCookie, cookieOptions, error } = await createSessionCookie(idToken, expiresIn);
-
+		
 		if (!success) {
 			console.error('Failed to create session cookie:', error);
 			return res.status(401).json({ status: 'error', message: error.message });
 		}
-
+		
 		res.cookie('session', sessionCookie, cookieOptions);
 		console.log('Session cookie created successfully');
 		res.status(200).json({ status: 'success' });
@@ -612,34 +598,34 @@ app.get('/login', (req, res) => {
 
 app.post('/login', async (req, res) => {
 	const { email, password } = req.body;
-
+	
 	if (!email || !password) {
 		req.session.error = 'Inserisci email e password';
 		return res.redirect('/login');
 	}
-
+	
 	try {
 		const { success, user, error } = await loginUser(email, password);
-
+		
 		if (!success) {
 			console.error('Login failed:', error);
 			req.session.error = error.message;
 			return res.redirect('/login');
 		}
-
+		
 		// Create session with ID token
-		const expiresIn = 60 * 60 * 24  * 1000; // 5 days
+		const expiresIn = 60 * 60 * 24 * 1000;
 		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
-
+		
 		if (!cookieSuccess) {
 			console.error('Session cookie creation failed:', cookieError);
 			req.session.error = 'Errore durante l\'autenticazione. Riprova più tardi.';
 			return res.redirect('/login');
 		}
-
+		
 		res.cookie('session', sessionCookie, cookieOptions);
 		return res.redirect('/');
-
+		
 	} catch (error) {
 		console.error('Login error:', error);
 		req.session.error = 'Errore durante il login. Riprova più tardi.';
@@ -668,85 +654,85 @@ app.get('/register', (req, res) => {
 });
 
 app.post('/register', async (req, res) => {
-    const { name, email, password, confirmPassword } = req.body;
-    const errors = {};
-    
-    // Form validation
-    if (!name) errors.name = 'Il nome è obbligatorio';
-    if (!email) errors.email = 'L\'email è obbligatoria';
-    if (!password) errors.password = 'La password è obbligatoria';
-    if (password && password.length < 8) errors.password = 'La password deve contenere almeno 8 caratteri';
-    if (!confirmPassword) errors.confirmPassword = 'Conferma la tua password';
-    if (password !== confirmPassword) errors.confirmPassword = 'Le password non corrispondono';
-    
-    if (Object.keys(errors).length > 0) {
-        req.session.errors = errors;
-        req.session.formData = { name, email };
-        return res.redirect('/register');
-    }
-    
-    try {
-        const { success, user, error } = await registerUser(email, password, name);
-        
-        if (!success) {
-            console.error('Registration failed:', error);
-            
-            // Handle specific errors from auth.js
-            if (error.field) {
-                errors[error.field] = error.message;
-                req.session.errors = errors;
-            } else {
-                req.session.generalError = error.message;
-            }
-            
-            req.session.formData = { name, email };
-            return res.redirect('/register');
-        }
-        
-        await admin.firestore().collection('users').doc(user.uid).set({
-            nome: name,
-            email: email,
-            ruolo: 'utente',
-            saldo: 0,
-            puntiFedelta: 0,
-            stato_profilo: "attivo",
-            createdAt: admin.firestore.FieldValue.serverTimestamp()
-        });
-        
-        console.log('User registered successfully, now logging in');
-        
-        // Use auth helper to login and get ID token
-        const loginResult = await loginUser(email, password);
-        
-        if (!loginResult.success) {
-            console.error('Auto-login after registration failed:', loginResult.error);
-            req.session.success = 'Account creato con successo! Accedi per continuare.';
-            return res.redirect('/login');
-        }
-        
-        // Create session with ID token
-        const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
-        const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
-            await createSessionCookie(loginResult.user.idToken, expiresIn);
-        
-        if (!cookieSuccess) {
-            console.error('Session cookie creation failed:', cookieError);
-            req.session.success = 'Account creato con successo! Accedi per continuare.';
-            return res.redirect('/login');
-        }
-        
-        // Set the cookie
-        res.cookie('session', sessionCookie, cookieOptions);
-        
-        // Redirect to home page with success message
-        req.session.success = 'Account creato con successo! Benvenuto su MobiShare!';
-        return res.redirect('/');
-    } catch (error) {
-        console.error('Registration error:', error);
-        req.session.generalError = 'Errore durante la registrazione. Riprova più tardi.';
-        req.session.formData = { name, email };
-        return res.redirect('/register');
-    }
+	const { name, email, password, confirmPassword } = req.body;
+	const errors = {};
+	
+	// Form validation
+	if (!name) errors.name = 'Il nome è obbligatorio';
+	if (!email) errors.email = 'L\'email è obbligatoria';
+	if (!password) errors.password = 'La password è obbligatoria';
+	if (password && password.length < 8) errors.password = 'La password deve contenere almeno 8 caratteri';
+	if (!confirmPassword) errors.confirmPassword = 'Conferma la tua password';
+	if (password !== confirmPassword) errors.confirmPassword = 'Le password non corrispondono';
+	
+	if (Object.keys(errors).length > 0) {
+		req.session.errors = errors;
+		req.session.formData = { name, email };
+		return res.redirect('/register');
+	}
+	
+	try {
+		const { success, user, error } = await registerUser(email, password, name);
+		
+		if (!success) {
+			console.error('Registration failed:', error);
+			
+			// Handle specific errors from auth.js
+			if (error.field) {
+				errors[error.field] = error.message;
+				req.session.errors = errors;
+			} else {
+				req.session.generalError = error.message;
+			}
+			
+			req.session.formData = { name, email };
+			return res.redirect('/register');
+		}
+		
+		await admin.firestore().collection('users').doc(user.uid).set({
+			nome: name,
+			email: email,
+			ruolo: 'utente',
+			saldo: 0,
+			puntiFedelta: 0,
+			stato_profilo: "attivo",
+			startTime: admin.firestore.FieldValue.serverTimestamp()
+		});
+		
+		console.log('User registered successfully, now logging in');
+		
+		// Use auth helper to login and get ID token
+		const loginResult = await loginUser(email, password);
+		
+		if (!loginResult.success) {
+			console.error('Auto-login after registration failed:', loginResult.error);
+			req.session.success = 'Account creato con successo! Accedi per continuare.';
+			return res.redirect('/login');
+		}
+		
+		// Create session with ID token
+		const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
+		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
+			await createSessionCookie(loginResult.user.idToken, expiresIn);
+		
+		if (!cookieSuccess) {
+			console.error('Session cookie creation failed:', cookieError);
+			req.session.success = 'Account creato con successo! Accedi per continuare.';
+			return res.redirect('/login');
+		}
+		
+		// Set the cookie
+		res.cookie('session', sessionCookie, cookieOptions);
+		
+		// Redirect to home page with success message
+		req.session.success = 'Account creato con successo! Benvenuto su MobiShare!';
+		return res.redirect('/');
+	} catch (error) {
+		console.error('Registration error:', error);
+		req.session.generalError = 'Errore durante la registrazione. Riprova più tardi.';
+		req.session.formData = { name, email };
+		return res.redirect('/register');
+	}
 });
 
 // Endpoint di test MQTT
@@ -754,12 +740,12 @@ app.get('/api/test-mqtt', async (req, res) => {
 	if (!mqttClient || !mqttClient.connected) {
 		return res.status(503).json({ error: 'Client MQTT non connesso' });
 	}
-
+	
 	const testMessage = {
 		message: 'Test messaggio dal server Node.js',
 		timestamp: new Date().toISOString()
 	};
-
+	
 	mqttClient.publish('mobishare/test', JSON.stringify(testMessage), { qos: 1 }, (err) => {
 		if (err) {
 			console.error('Errore nella pubblicazione del messaggio di test:', err);
@@ -774,7 +760,7 @@ app.get('/api/mqtt-token', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Non autenticato' });
 	}
-
+	
 	try {
 		const customToken = await admin.auth().createCustomToken(req.user.uid);
 		return res.json({
@@ -786,214 +772,136 @@ app.get('/api/mqtt-token', async (req, res) => {
 	}
 });
 
-app.get('/controllo-luci', async (req, res) => {
-	if (!req.user || req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori';
-		return res.redirect('/');
-	}
-	
+
+app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
 	try {
-		await connectMqttClient(req.user.uid);
+		const [mezzi, parcheggi] = await Promise.all([
+			firestoreHelpers.getCollection('mezzi'),
+			firestoreHelpers.getCollection('parcheggi')
+		]);
 		
-		res.render('controllo-luci', {
-			title: 'Controllo Luci',
-			currentPage: 'controllo-luci',
-			statoLuce1: 'sconosciuto',
-			statoLuce2: 'sconosciuto',
-			success: req.session.success,
-			error: req.session.error
+		const mezziConBatteria = mezzi.map(m => {
+			const tipo = m.tipo || 'Mezzo';
+			const id = m.id;
+			
+			const isElettrico =
+				tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
+			
+			return {
+				...m,
+				displayName: `#${id}`,
+				batteria: isElettrico ? (m.batteria ?? 0) : null
+			};
 		});
 		
-		delete req.session.success;
-		delete req.session.error;
-	} catch (error) {
-		console.error('Errore connessione MQTT:', error);
-		req.session.error = 'Errore di connessione al sistema di controllo';
-		res.redirect('/');
+		res.render('stato-batteria-mezzi', {mezzi: mezziConBatteria, parcheggi, error: null, success: null});
+	} catch (e) {
+		console.error('Errore stato-batteria-mezzi:', e);
+		res.render('stato-batteria-mezzi', {mezzi: [], parcheggi: [], error: 'Errore nel recupero mezzi', success: null});
 	}
 });
 
-app.post('/controllo-luci', async (req, res) => {
-	if (!req.user || req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori';
-		return res.redirect('/');
-	}
-	
-	const { luceId, azione } = req.body;
-	
-	if (!luceId || !azione) {
-		req.session.error = 'Parametri mancanti';
-		return res.redirect('/controllo-luci');
-	}
-	
-	try {
-		if (!mqttClient || !mqttClient.connected) {
-			await connectMqttClient(req.user.uid);
-		}
-		
-		const messaggio = {
-			luceId: parseInt(luceId),
-			stato: azione === 'accendi',
-			userId: req.user.uid,
-			timestamp: new Date().toISOString()
-		};
-		
-		mqttClient.publish('mobishare/luci', JSON.stringify(messaggio), { qos: 1 }, (err) => {
-			if (err) {
-				console.error('Errore nella pubblicazione:', err);
-				req.session.error = 'Errore nell\'invio del comando';
-				return res.redirect('/controllo-luci');
-			}
-			
-			console.log(`Comando luce inviato da ${req.user.uid}:`, messaggio);
-			req.session.success = `Comando inviato: Luce ${luceId} ${azione === 'accendi' ? 'accesa' : 'spenta'}`;
-			return res.redirect('/controllo-luci');
-		});
-	} catch (error) {
-		console.error('Errore nel controllo luci:', error);
-		req.session.error = 'Errore nel controllo delle luci: ' + error.message;
-		return res.redirect('/controllo-luci');
-	}
-});
 
 app.get('/products', (req, res) => {
-	res.render('products', {
+	res.render('mezzi', {
 		title: 'MobiShare - Prodotto',
 		currentPage: 'products'
 	});
 });
 
-app.get('/rate', async (req, res) => {
+app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
 	try {
-		const tariffe = await getCollectionData('tariffe');
+		const utenti = await firestoreHelpers.getWhere('users', 'stato_profilo', '==', 'sospeso');
 		
-		if (tariffe.length === 0) {
-			req.session.error = 'Nessuna tariffa trovata';
-			return res.redirect('/rate');
-		}
-		res.render('rate', {
-			title: 'Tariffe',
-			currentPage: 'rate',
-			tariffe: tariffe
-		});
-
-	} catch (error) {
-		console.error('Errore nel recuperare le tariffe:', error);
-		req.session.error = 'Errore nel recupero delle tariffe';
-		return res.redirect('/rate');
-	}
-});
-
-app.get('/gestione-utenti-sospesi', async(req, res) => {
-	try{
-		const utentiSnapshot = await admin.firestore().collection('users').where('stato_profilo','==','sospeso').get();
-		const utenti = utentiSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
 		res.render('gestione-utenti-sospesi', {
 			title: 'Gestione Utenti Sospesi',
 			currentPage: 'utenti-sospesi',
-			utenti:utenti,
+			utenti: utenti,
 		});
-	}catch (error) {
+	} catch (error) {
 		console.error('Errore nel recupero degli utenti sospesi:', error);
 		req.session.error = 'Errore nel recupero degli utenti sospesi';
 		return res.redirect('/gestione-utenti-sospesi');
 	}
 });
 
-app.post('/sblocca-utente', async (req, res) => {
+app.post('/sblocca-utente', requireGestore, async (req, res) => {
 	const email = req.body.email;
 	try {
-		const utente = await admin.firestore().collection('users').where("email","==",email).get();
-		if(utente.empty){
-			req.session.error = 'Utente non trovato.';
-			return res.redirect('/gestione-utenti-sospesi');
-		}
-		const utenteData = utente.docs[0];
-		await utenteData.ref.update({
+		await firestoreHelpers.updateByNumericId('users', 'email', email, {
 			stato_profilo: 'attivo'
 		});
-
+		
 		req.session.success = 'Utente sbloccato con successo.';
 		res.redirect('/gestione-utenti-sospesi');
-	}
-	catch (error) {
+	} catch (error) {
 		console.error('Errore nello sblocco dell\'utente:', error);
-		req.session.error = 'Errore nello sblocco dell\'utente.';
+		req.session.error = error.message || 'Errore nello sblocco dell\'utente.';
 		res.redirect('/gestione-utenti-sospesi');
 	}
 });
 
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
-		const mezzi = await getCollectionData('mezzi');
-		const danni = await getCollectionData('danni');
-
-        const mezziConDanni = mezzi.map(mezzo => ({
-            ...mezzo,
-            danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
-        }))
-		.filter(mezzo => mezzo.danni.length > 0);
-
-        res.render('compiti-tecnici', {
-            title: 'Compiti Tecnici',
-            currentPage: null,
-            mezziConDanni
-        });
-    } catch (error) {
-        console.error('Errore nel recupero dei danni:', error);
-        req.session.error = 'Errore nel recupero dei danni';
-        res.render('compiti-tecnici', {
-            title: 'Compiti Tecnici',
-            currentPage: null,
-            mezziConDanni: []
-        });
-    }
+		const [mezzi, danni] = await Promise.all([
+			firestoreHelpers.getCollection('mezzi'),
+			firestoreHelpers.getCollection('danni')
+		]);
+		
+		const mezziConDanni = mezzi.map(mezzo => ({
+			...mezzo,
+			danni: danni.filter(d => d.mezzoId === mezzo.id || d.mezzoId === Number(mezzo.id))
+		})).filter(mezzo => mezzo.danni.length > 0);
+		
+		res.render('compiti-tecnici', {
+			title: 'Compiti Tecnici',
+			currentPage: null,
+			mezziConDanni
+		});
+	} catch (error) {
+		console.error('Errore nel recupero dei danni:', error);
+		req.session.error = 'Errore nel recupero dei danni';
+		res.render('compiti-tecnici', {
+			title: 'Compiti Tecnici',
+			currentPage: null,
+			mezziConDanni: []
+		});
+	}
 });
 
-app.get('/stato-parcheggio', async (req, res) => {
+app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 	try {
-		// Recupera mezzi
-		const mezzi = await getCollectionData('mezzi');
-
-		// Recupera parcheggi
-		const parcheggiSnapshot = await admin.firestore().collection('parcheggi').orderBy('id').get();
-		const parcheggi = parcheggiSnapshot.docs.map(doc => {
-			const data = doc.data();
-			return {
-				id: doc.id,
-				...data,
-				mezzi: mezzi.filter(m => m.id_parcheggio === data.id)
-			};
-		});
-
+		const [mezzi, parcheggiSnapshot] = await Promise.all([
+			firestoreHelpers.getCollection('mezzi'),
+			db.collection('parcheggi').orderBy('id').get()
+		]);
+		
+		const parcheggi = parcheggiSnapshot.docs.map(doc => ({
+			id: doc.id,
+			...doc.data(),
+			mezzi: mezzi.filter(m => m.id_parcheggio === doc.data().id)
+		}));
+		
 		res.render('stato-parcheggio', {
 			title: 'Stato del Parcheggio',
 			currentPage: null,
 			parcheggi
 		});
-		
 	} catch (error) {
 		console.error('Errore nel recupero dei parcheggi:', error);
-		res.render('stato-parcheggio', {
-			title: 'Stato del Parcheggio',
-			currentPage: null,
-			parcheggi: []
-		});
+		res.render('stato-parcheggio', { title: 'Stato del Parcheggio', currentPage: null, parcheggi: [] });
 	}
 });
 
 app.post('/aggiungi-parcheggio', async (req, res) => {
 	const nome = req.body.nome?.trim();
 	const via = req.body.via?.trim();
-
+	
 	if (!nome || !via) {
 		req.session.error = 'Nome e via sono obbligatori.';
 		return res.redirect('/stato-parcheggio');
 	}
-
+	
 	try {
 		// Trova ultimo id
 		const snapshot = await admin.firestore()
@@ -1001,28 +909,28 @@ app.post('/aggiungi-parcheggio', async (req, res) => {
 			.orderBy('id', 'desc')
 			.limit(1)
 			.get();
-
+		
 		let nuovoId = 1;
 		if (!snapshot.empty) {
 			const last = snapshot.docs[0].data();
 			nuovoId = last.id + 1;
 		}
-
+		
 		const coordinates = await getCoordinates(via);
-
-        if (!coordinates) {
-            req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
-            return res.redirect('/stato-parcheggio');
-        }
-
+		
+		if (!coordinates) {
+			req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		
 		await admin.firestore().collection('parcheggi').add({
 			id: nuovoId,
 			nome,
 			via,
 			latitudine: coordinates.lat,
-            longitudine: coordinates.lon
+			longitudine: coordinates.lon
 		});
-
+		
 		req.session.success = 'Parcheggio aggiunto con successo.';
 		res.redirect('/stato-parcheggio');
 		
@@ -1035,12 +943,12 @@ app.post('/aggiungi-parcheggio', async (req, res) => {
 
 app.post('/aggiungi-mezzo', async (req, res) => {
 	const { tipo, id_parcheggio } = req.body;
-
+	
 	if (!tipo || !id_parcheggio) {
 		req.session.error = 'Tipo e parcheggio sono obbligatori.';
 		return res.redirect('/stato-parcheggio');
 	}
-
+	
 	try {
 		// Calcolo id incrementale
 		const snapshot = await admin.firestore()
@@ -1048,21 +956,31 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 			.orderBy('id', 'desc')
 			.limit(1)
 			.get();
-
+		
 		let nuovoId = 1;
 		if (!snapshot.empty) {
 			const last = snapshot.docs[0].data();
 			nuovoId = last.id + 1;
 		}
-
-		// Inserimento nuovo mezzo
-		await admin.firestore().collection('mezzi').add({
+		console.log('tipo:', tipo);
+		const elettrico = tipo.includes('Elettric');
+		const isElettrico = elettrico;
+		
+		// Costruisci il nuovo mezzo
+		const nuovoMezzo = {
 			id: nuovoId,
 			tipo,
-			id_parcheggio : Number(id_parcheggio),
+			id_parcheggio: Number(id_parcheggio),
 			stato: 'Disponibile',
-		});
-
+			isElettrico
+		};
+		if (elettrico) {
+			nuovoMezzo.batteria = 100;
+		}
+		
+		// Inserimento nuovo mezzo
+		await admin.firestore().collection('mezzi').add(nuovoMezzo);
+		
 		req.session.success = 'Mezzo aggiunto con successo.';
 		res.redirect('/stato-parcheggio');
 	} catch (error) {
@@ -1073,48 +991,48 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 });
 
 app.post('/sposta-mezzo', async (req, res) => {
-  const { mezzo_id, parcheggio_destinazione } = req.body;
-
-  if (!mezzo_id || !parcheggio_destinazione) {
-    req.session.error = 'Dati mancanti per lo spostamento.';
-    return res.redirect('/stato-parcheggio');
-  }
-
-  try {
-    const mezziSnap = await admin.firestore()
-      .collection('mezzi')
-      .where('id', '==', Number(mezzo_id))
-      .limit(1)
-      .get();
-
-    if (mezziSnap.empty) {
-      req.session.error = 'Mezzo non trovato.';
-      return res.redirect('/stato-parcheggio');
-    }
-
-    const mezzoRef = mezziSnap.docs[0].ref;
-	if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
-		req.session.error = 'Il mezzo non è disponibile per lo spostamento.';
-	  	return res.redirect('/stato-parcheggio');
+	const { mezzo_id, parcheggio_destinazione } = req.body;
+	
+	if (!mezzo_id || !parcheggio_destinazione) {
+		req.session.error = 'Dati mancanti per lo spostamento.';
+		return res.redirect('/stato-parcheggio');
 	}
-
-    await mezzoRef.update({
-      id_parcheggio: Number(parcheggio_destinazione)
-    });
-
-    req.session.success = 'Mezzo spostato con successo.';
-    return res.redirect('/stato-parcheggio');
-
-  } catch (error) {
-    console.error('Errore nello spostamento del mezzo:', error);
-    req.session.error = 'Errore durante lo spostamento del mezzo.';
-    return res.redirect('/stato-parcheggio');
-  }
+	
+	try {
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzo_id))
+			.limit(1)
+			.get();
+		
+		if (mezziSnap.empty) {
+			req.session.error = 'Mezzo non trovato.';
+			return res.redirect('/stato-parcheggio');
+		}
+		
+		const mezzoRef = mezziSnap.docs[0].ref;
+		if(mezziSnap.docs[0].data().stato !== 'Disponibile'){
+			req.session.error = 'Il mezzo non è disponibile per lo spostamento.';
+			return res.redirect('/stato-parcheggio');
+		}
+		
+		await mezzoRef.update({
+			id_parcheggio: Number(parcheggio_destinazione)
+		});
+		
+		req.session.success = 'Mezzo spostato con successo.';
+		return res.redirect('/stato-parcheggio');
+		
+	} catch (error) {
+		console.error('Errore nello spostamento del mezzo:', error);
+		req.session.error = 'Errore durante lo spostamento del mezzo.';
+		return res.redirect('/stato-parcheggio');
+	}
 });
 
 app.post('/modifica-parcheggio', async (req, res) => {
 	const { parcheggio_id, nome, via } = req.body;
-
+	
 	if (!parcheggio_id || !nome || !via) {
 		req.session.error = 'Dati mancanti per la modifica del parcheggio.';
 		return res.redirect('/stato-parcheggio');
@@ -1130,20 +1048,20 @@ app.post('/modifica-parcheggio', async (req, res) => {
 			return res.redirect('/stato-parcheggio');
 		}
 		const parcheggioRef = parcheggiSnap.docs[0].ref;
-
+		
 		// Controlla se ci sono mezzi nel parcheggio
-        const mezziSnap = await admin.firestore()
-            .collection('mezzi')
-            .where('id_parcheggio', '==', Number(parcheggio_id))
-            .get();
-
-        if (!mezziSnap.empty) {
-            req.session.error = 'Non puoi modificare il parcheggio: ci sono ancora mezzi presenti.';
-            return res.redirect('/stato-parcheggio');
-        }
-
+		const mezziSnap = await admin.firestore()
+			.collection('mezzi')
+			.where('id_parcheggio', '==', Number(parcheggio_id))
+			.get();
+		
+		if (!mezziSnap.empty) {
+			req.session.error = 'Non puoi modificare il parcheggio: ci sono ancora mezzi presenti.';
+			return res.redirect('/stato-parcheggio');
+		}
+		
 		const coordinates = await getCoordinates(via);
-
+		
 		if (!coordinates) {
 			req.session.error = 'Impossibile ottenere le coordinate per l\'indirizzo specificato.';
 			return res.redirect('/stato-parcheggio');
@@ -1160,7 +1078,7 @@ app.post('/modifica-parcheggio', async (req, res) => {
 		console.error('Errore nella modifica del parcheggio:', error);
 		req.session.error = 'Errore durante la modifica del parcheggio.';
 		return res.redirect('/stato-parcheggio');
-	}	
+	}
 });
 
 app.post('/elimina-parcheggio', async (req, res) => {
@@ -1232,55 +1150,50 @@ app.post('/elimina-mezzo', async (req, res) => {
 
 app.post('/gestione-credito-sospeso',async (req, res) =>{
 	if (!req.user) {
-        return res.redirect('/login');
-    }
-
+		return res.redirect('/login');
+	}
+	
 	const importo = Number(req.body.importoRicarica);
 	
 	try {
-        await admin.firestore().collection("users").doc(req.user.uid).update({
-            saldo: admin.firestore.FieldValue.increment(importo)
-        });
-
+		await admin.firestore().collection("users").doc(req.user.uid).update({
+			saldo: admin.firestore.FieldValue.increment(importo)
+		});
+		
 		await admin.firestore().collection('ricariche').add({
 			userId: req.user.uid,
 			importo: importo,
 			data: admin.firestore.FieldValue.serverTimestamp()
 		});
-
-        req.session.success = 'Ricarica effettuata con successo!';
-        res.redirect('/');
-    } catch (error) {
-        console.error('Errore durante la ricarica:', error);
-        req.session.error = 'Errore durante la ricarica';
-        res.redirect('/');
-    }
+		
+		req.session.success = 'Ricarica effettuata con successo!';
+		res.redirect('/');
+	} catch (error) {
+		console.error('Errore durante la ricarica:', error);
+		req.session.error = 'Errore durante la ricarica';
+		res.redirect('/');
+	}
 });
 
 app.get('/corsa-attiva', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
-		const rideSnap = await admin.firestore()
-		.collection('rides')
-		.where('userId', '==', req.user.uid)
-		.where('status', '==', 'attiva')
-		.limit(1)
-		.get();
+		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+		const corsaAttiva = rides.find(ride => ride.status === 'attiva');
 		
-		if (rideSnap.empty) {
+		if (!corsaAttiva) {
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const ride = rideSnap.docs[0].data();
-		const startTime = ride.startTime.toDate().toISOString();
+		const startTime = corsaAttiva.startTime.toDate().toISOString();
 		
 		res.render('corsa-attiva', {
 			title: 'Corsa in corso',
 			currentPage: null,
 			startTime,
-			rideId: rideSnap.docs[0].id,
-			mezzoTipo: ride.mezzoTipo
+			rideId: corsaAttiva.id,
+			mezzoTipo: corsaAttiva.mezzoTipo
 		});
 	} catch (error) {
 		console.error('Errore:', error);
@@ -1294,41 +1207,21 @@ app.get('/avvia-corsa', async (req, res) => {
 	}
 	
 	try {
-		const rideSnap = await admin.firestore()
-			.collection('rides')
-			.where('userId', '==', req.user.uid)
-			.where('status', 'in', ['attiva', 'in_riepilogo'])
-			.limit(1)
-			.get();
+		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+		const corsaAttiva = rides.find(ride => ['attiva', 'in_riepilogo'].includes(ride.status));
 		
-		if (!rideSnap.empty) {
-			const ride = rideSnap.docs[0].data();
-			if (ride.status === 'attiva') {
+		if (corsaAttiva) {
+			if (corsaAttiva.status === 'attiva') {
 				return res.redirect('/corsa-attiva');
-			} else if (ride.status === 'in_riepilogo') {
-				return res.redirect(`/riepilogo-corsa?rideId=${rideSnap.docs[0].id}`);
+			} else if (corsaAttiva.status === 'in_riepilogo') {
+				return res.redirect(`/riepilogo-corsa?rideId=${corsaAttiva.id}`);
 			}
 		}
 		
-		const parcheggiSnapshot = await admin.firestore()
-			.collection('parcheggi')
-			.orderBy('id')
-			.get();
-		
-		const parcheggi = parcheggiSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
-		
-		const mezziSnapshot = await admin.firestore()
-			.collection('mezzi')
-			.where('stato', '==', 'Disponibile')
-			.get();
-		
-		const mezzi = mezziSnapshot.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
+		const [parcheggi, mezzi] = await Promise.all([
+			firestoreHelpers.getCollection('parcheggi'),
+			firestoreHelpers.getWhere('mezzi', 'stato', '==', 'Disponibile')
+		]);
 		
 		res.render('avvia-corsa', {
 			title: 'Avvia Corsa',
@@ -1341,7 +1234,6 @@ app.get('/avvia-corsa', async (req, res) => {
 		
 		delete req.session.error;
 		delete req.session.success;
-		
 	} catch (error) {
 		console.error('Errore nel recupero dei dati:', error);
 		req.session.error = 'Errore nel caricamento dei dati. Riprova più tardi.';
@@ -1359,50 +1251,66 @@ app.post('/avvia-corsa', async (req, res) => {
 	}
 	
 	try {
-		// Verifica disponibilità mezzo
-		const mezzoSnap = await admin.firestore()
-		.collection('mezzi')
-		.where('id', '==', Number(mezzoId))
-		.limit(1)
-		.get();
+		const [mezzi, userData] = await Promise.all([
+			firestoreHelpers.getWhere('mezzi', 'id', '==', Number(mezzoId)),
+			firestoreHelpers.getDoc('users', uid)
+		]);
 		
-		if (mezzoSnap.empty) {
+		if (mezzi.length === 0) {
 			req.session.error = 'Mezzo non trovato.';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const mezzoDoc = mezzoSnap.docs[0];
-		const mezzo = mezzoDoc.data();
+		const mezzo = mezzi[0];
 		
 		if (mezzo.stato !== 'Disponibile') {
 			req.session.error = 'Il mezzo selezionato non è disponibile.';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		// Verifica credito utente
-		const userDoc = await admin.firestore().collection('users').doc(uid).get();
-		const userData = userDoc.data();
-		
-		if (userData.saldo <= 0) {
+		if (!userData || userData.saldo <= 0) {
 			req.session.error = 'Credito insufficiente per avviare una corsa.';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		// Crea la corsa
-		await admin.firestore().collection('rides').add({
-			userId: uid,
+		const mezzoDoc = await admin.firestore()
+			.collection('mezzi')
+			.where('id', '==', Number(mezzoId))
+			.limit(1)
+			.get();
+		
+		if (mezzoDoc.empty) {
+			req.session.error = 'Mezzo non trovato.';
+			return res.redirect('/avvia-corsa');
+		}
+		
+		await Promise.all([
+			admin.firestore().collection('rides').add({
+				userId: uid,
+				mezzoId: Number(mezzoId),
+				mezzoTipo: mezzo.tipo,
+				mezzoElettrico: mezzo.isElettrico || false,
+				parcheggioPartenza: Number(parcheggio),
+				startTime: admin.firestore.FieldValue.serverTimestamp(),
+				status: 'attiva',
+			}),
+			mezzoDoc.docs[0].ref.update({
+				stato: 'In uso'
+			})
+		]);
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(uid, req.user.ruolo);
+		}
+		
+		const comando = {
+			action: 'in_uso',
 			mezzoId: Number(mezzoId),
-			mezzoTipo: mezzo.tipo,
-			parcheggioPartenza: Number(parcheggio),
-			startTime: admin.firestore.FieldValue.serverTimestamp(),
-			status: 'attiva',
-			createdAt: admin.firestore.FieldValue.serverTimestamp()
-		});
+			userId: uid,
+			timestamp: new Date().toISOString()
+		};
 		
-		// Aggiorna stato mezzo
-		await mezzoDoc.ref.update({ stato: 'Non disponibile' });
-		
-		// Redirect alla pagina corsa-attiva invece di usare la modal
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
 		res.redirect('/corsa-attiva');
 		
 	} catch (error) {
@@ -1420,124 +1328,245 @@ app.post('/termina-corsa', async (req, res) => {
 	}
 	
 	try {
-		const rideSnap = await admin.firestore()
-			.collection('rides')
-			.where('userId', '==', uid)
-			.where('status', '==', 'attiva')
-			.limit(1)
-			.get();
+		const ridesAttive = await firestoreHelpers.getWhere('rides', 'userId', '==', uid);
+		const corsaAttiva = ridesAttive.find(ride => ride.status === 'attiva');
 		
-		
-		if (rideSnap.empty) {
+		if (!corsaAttiva) {
 			req.session.error = 'Nessuna corsa attiva trovata.';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const rideDoc = rideSnap.docs[0];
+		const startTime = corsaAttiva.startTime.toDate();
+		const endTime = new Date();
+		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
 		
-		await rideDoc.ref.update({
-			endTime: admin.firestore.FieldValue.serverTimestamp(),
-			status: 'in_riepilogo'
-		});
+		const [tariffe, mezzi] = await Promise.all([
+			firestoreHelpers.getWhere('tariffe', 'mezzo', '==', corsaAttiva.mezzoTipo),
+			firestoreHelpers.getWhere('mezzi', 'id', '==', corsaAttiva.mezzoId)
+		]);
 		
-		res.redirect(`/riepilogo-corsa?rideId=${rideDoc.id}`);
+		let costo = 0;
+		if (tariffe.length > 0) {
+			const tariffa = tariffe[0];
+			if (durataMinuti <= 30) {
+				costo = parseFloat(tariffa.costoFisso + tariffa.mezzora);
+			} else {
+				const minutiExtra = durataMinuti - 30;
+				costo = parseFloat((tariffa.mezzora + tariffa.costoFisso + minutiExtra * tariffa.costoMinuto).toFixed(2));
+			}
+		}
 		
+		let nuovaBatteria = null;
+		if (mezzi.length > 0) {
+			const mezzo = mezzi[0];
+			if (typeof mezzo.batteria === 'number' && mezzo.isElettrico) {
+				let consumo = 0;
+				if (mezzo.tipo.includes('Monopattino')) {
+					consumo = Math.ceil(durataMinuti); // 1% al minuto
+				} else if (mezzo.tipo.includes('Bicicletta')) {
+					consumo = Math.ceil(durataMinuti / 2); // 0.5% al minuto
+				}
+				nuovaBatteria = Math.max(0, mezzo.batteria - consumo);
+			}
+		}
+		
+		const puntiCorsa = 1 + (costo * 0.1);
+		
+		const rideAttiva = await firestoreHelpers.getWhere('rides', 'userId', '==', uid)
+			.then(rides => rides.find(ride => ride.status === 'attiva'));
+		
+		if (!rideAttiva) {
+			req.session.error = 'Corsa non trovata.';
+			return res.redirect('/avvia-corsa');
+		}
+		
+		const updatePromises = [
+			await db.collection('rides').doc(rideAttiva.id).update({
+				endTime: admin.firestore.FieldValue.serverTimestamp(),
+				status: 'in_riepilogo',
+				costo: costo,
+				durataMinuti: durataMinuti,
+				batteriaFinale: nuovaBatteria,
+				puntiCorsa: Number(puntiCorsa.toFixed(2))
+			})
+		];
+		
+		if (nuovaBatteria !== null && mezzi.length > 0) {
+			updatePromises.push(
+				firestoreHelpers.updateByNumericId('mezzi', 'id', corsaAttiva.mezzoId, {
+					batteria: nuovaBatteria
+				})
+			);
+		}
+		
+		await Promise.all(updatePromises);
+		
+		res.redirect(`/riepilogo-corsa?rideId=${rideAttiva.id}`);
 	} catch (err) {
+		console.error('Errore nel terminare la corsa:', err);
 		req.session.error = 'Errore nel terminare la corsa: ' + err.message;
 		res.redirect('/avvia-corsa');
 	}
 });
 
+async function gestisciScadenzaCorsa(rideId) {
+	try {
+		const rideData = await firestoreHelpers.getDoc('rides', rideId);
+		
+		if (!rideData || rideData.status !== 'in_riepilogo') {
+			return;
+		}
+		const user = await firestoreHelpers.getDoc('users', rideData.userId);
+		const costo = rideData.costo || 0;
+		const saldoUtente = user?.saldo || 0;
+		console.log(`entro gestione scadenza corsa per rideId ${rideId}, userId ${rideData.userId}, costo ${costo}, saldoUtente ${saldoUtente}`);
+		
+		const tuttiParcheggi = await firestoreHelpers.getCollection('parcheggi');
+		const parcheggioRandom = tuttiParcheggi.length > 0
+			? tuttiParcheggi[Math.floor(Math.random() * tuttiParcheggi.length)].id
+			: rideData.parcheggioPartenza;
+		
+		console.log(`Assegnato parcheggio random: ${parcheggioRandom} per mezzo ${rideData.mezzoId}`);
+		
+		if (saldoUtente >= costo) {
+			const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
+			const puntiGuadagnati = rideData.puntiCorsa || 0;
+			const puntiPostCorsa = Number(((user?.puntiFedelta || 0) + puntiGuadagnati).toFixed(2));
+			
+			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
+				saldo: saldoPostCorsa,
+				puntiFedelta: puntiPostCorsa,
+				ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			await db.collection('rides').doc(rideId).update({
+				status: 'completata_automatica',
+				parcheggioArrivo: parcheggioRandom,
+				dataCompletamento: admin.firestore.FieldValue.serverTimestamp(),
+				note: `Corsa completata automaticamente per scadenza timer. Mezzo parcheggiato in posizione random.`
+			});
+			
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', rideData.mezzoId, {
+				stato: 'Disponibile',
+				id_parcheggio: parcheggioRandom,
+				batteria: rideData.mezzoElettrico ? 100 : admin.firestore.FieldValue.delete(),
+				danni: [],
+				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+			});
+			console.log(`Corsa ${rideId} completata automaticamente per utente ${rideData.userId}, mezzo parcheggiato in ${parcheggioRandom}`);
+			
+			return true;
+		} else {
+			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
+				stato_profilo: 'sospeso',
+				numeroSospensioni: admin.firestore.FieldValue.increment(1)
+			});
+			
+			await db.collection('rides').doc(rideId).update({
+				status: 'annullata',
+				parcheggioArrivo: parcheggioRandom,
+				motivoAnnullamento: 'Tempo scaduto per il pagamento - Saldo insufficiente',
+				note: `La corsa è stata annullata automaticamente dopo scadenza timer con saldo insufficiente. Mezzo parcheggiato in posizione random.`
+			});
+			
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', rideData.mezzoId, {
+				stato: 'Disponibile',
+				id_parcheggio: parcheggioRandom,
+				batteria: rideData.mezzoElettrico ? 100 : admin.firestore.FieldValue.delete(),
+				danni: [],
+				ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			console.log(`Corsa ${rideId} annullata per saldo insufficiente, utente ${rideData.userId} sospeso, mezzo parcheggiato in ${parcheggioRandom}`);
+			return false;
+		}
+	} catch (error) {
+		console.error('Errore nella gestione automatica della scadenza corsa:', error);
+		return false;
+	}
+}
+
 app.get('/riepilogo-corsa', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
-	
 	if (!rideId) {
 		req.session.error = 'ID corsa non specificato';
 		return res.redirect('/avvia-corsa');
 	}
 	
 	try {
-		const rideDoc = await admin.firestore().collection('rides').doc(rideId).get();
+		const rideData = await firestoreHelpers.getDoc('rides', rideId);
 		
-		if (!rideDoc.exists) {
+		if (!rideData) {
 			req.session.error = 'Corsa non trovata';
 			return res.redirect('/avvia-corsa');
 		}
-		
-		const rideData = rideDoc.data();
 		
 		if (rideData.userId !== req.user.uid) {
 			req.session.error = 'Accesso non autorizzato';
 			return res.redirect('/avvia-corsa');
 		}
 		
+		if (rideData.status === 'completata_automatica') {
+			return res.redirect(`/ricevuta-corsa?rideId=${rideId}&automatica=true`);
+		}
+		
 		if (rideData.status !== 'in_riepilogo') {
+			if (rideData.status === 'annullata') {
+				req.session.error = 'Corsa annullata per scadenza tempo';
+				return res.redirect('/avvia-corsa');
+			}
 			req.session.error = 'Corsa non valida per il riepilogo';
 			return res.redirect('/avvia-corsa');
 		}
 		
-		const startTime = rideData.startTime.toDate();
-		const endTime = rideData.endTime.toDate();
-		const durataMinuti = Math.ceil((endTime - startTime) / 60000);
+		const riepilogoStartTime = rideData.endTime.toDate();
+		const now = new Date();
+		const tempoMassimoPerPagamento = 20;
+		const endTime = new Date(riepilogoStartTime.getTime() + tempoMassimoPerPagamento * 60 * 1000);
 		
-		let mezzoNormalizzato = rideData.mezzoTipo;
-		if (mezzoNormalizzato.toLowerCase() === 'bici') mezzoNormalizzato = 'Bicicletta';
-		else if (mezzoNormalizzato.toLowerCase() === 'bicicletta elettrica') mezzoNormalizzato = 'Bicicletta elettrica';
-		else if (mezzoNormalizzato.toLowerCase() === 'monopattino') mezzoNormalizzato = 'Monopattino';
+		let diffMs = endTime - now;
+		let diffMinutes = Math.floor(diffMs / (1000 * 60));
+		let diffSeconds = Math.floor(diffMs / 1000);
 		
-		const tariffeSnap = await admin.firestore()
-			.collection('tariffe')
-			.where('mezzo', '==', mezzoNormalizzato)
-			.limit(1)
-			.get();
+		if (diffSeconds < 0) diffSeconds = 0;
+		if (diffMinutes < 0) diffMinutes = 0;
 		
-		let costo = 0;
-		
-		if (!tariffeSnap.empty) {
-			const tariffa = tariffeSnap.docs[0].data();
-			costo = parseFloat((tariffa.costoFisso + durataMinuti * tariffa.costoMinuto).toFixed(2));
+		if (diffSeconds === 0) {
+			const costo = rideData.costo || 0;
+			const saldoUtente = req.user.saldo || 0;
 			
-			await rideDoc.ref.update({
-				costo: costo,
-				durataMinuti: durataMinuti
-			});
+			if (saldoUtente >= costo) {
+				const completata = await gestisciScadenzaCorsa(rideId);
+				if (completata) {
+					return res.redirect(`/ricevuta-corsa?rideId=${rideId}&automatica=true`);
+				}
+			}
 		}
 		
-		const parcheggioPartenzaSnap = await admin.firestore()
-			.collection('parcheggi')
-			.where('id', '==', rideData.parcheggioPartenza)
-			.limit(1)
-			.get();
+		const costo = rideData.costo || 0;
+		const importoRimanente = Math.max(0, costo - (req.user.saldo || 0));
 		
-		const parcheggioPartenza = parcheggioPartenzaSnap.empty ? 'Sconosciuto' : parcheggioPartenzaSnap.docs[0].data().nome;
-		
-		const parcheggiSnap = await admin.firestore().collection('parcheggi').get();
-		const parcheggi = parcheggiSnap.docs.map(doc => ({
-			id: doc.id,
-			...doc.data()
-		}));
-		
-		const isMezzoElettrico = rideData.mezzoTipo.toLowerCase().includes('elettric');
-		let puntiGuadagnati = 0;
-
-		if (!isMezzoElettrico) {
-			puntiGuadagnati = 1 + (costo * 0.1);
-		}
-		let possibileGuadagno =  1 + (costo * 0.1);
+		const parcheggiPartenza = await firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioPartenza);
+		const parcheggioPartenza = parcheggiPartenza.length > 0 ?
+			`${parcheggiPartenza[0].nome} – ${parcheggiPartenza[0].via}` : 'Sconosciuto';		const parcheggi = await firestoreHelpers.getCollection('parcheggi');
+		const possibileGuadagno = rideData.puntiCorsa || 0;
 		
 		const rideForTemplate = {
-			id: rideDoc.id,
+			id: rideId,
 			...rideData,
-			durataMinuti,
-			costo,
-			startTime: startTime.toLocaleString('it-IT'),
-			endTime: endTime.toLocaleString('it-IT'),
+			startTime: rideData.startTime.toDate().toLocaleString('it-IT'),
+			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
 			parcheggioPartenza,
 			danni: [],
-			puntiGuadagnati: Number(puntiGuadagnati.toFixed(2)),
-			isMezzoElettrico: isMezzoElettrico
+			importoRimanente,
+			minutiRimanenti: diffMinutes,
+			secondiRimanenti: diffSeconds,
+			endTimeISO: endTime.toISOString(),
+			devePagare: importoRimanente > 0,
+			puntiGuadagnati: rideData.puntiCorsa || 0,
+			batteria: rideData.batteriaFinale !== undefined ? rideData.batteriaFinale : null
 		};
 		
 		res.render('riepilogo-corsa', {
@@ -1545,10 +1574,11 @@ app.get('/riepilogo-corsa', async (req, res) => {
 			currentPage: null,
 			ride: rideForTemplate,
 			parcheggi,
-			possibileGuadagno: Number(possibileGuadagno.toFixed(2)),
-			user: req.user
+			isMezzoElettrico: rideData.mezzoElettrico,
+			user: req.user,
+			possibileGuadagno,
+			stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY
 		});
-		
 	} catch (error) {
 		console.error('Errore recupero riepilogo corsa:', error);
 		req.session.error = 'Errore nel recupero dei dettagli della corsa';
@@ -1557,316 +1587,478 @@ app.get('/riepilogo-corsa', async (req, res) => {
 });
 
 app.post('/conferma-termine-corsa', async (req, res) => {
-  const { rideId, parcheggioArrivo, feedback, batteria, danni, dannoAltro } = req.body;
-  const uid = req.user?.uid;
+	const { rideId, parcheggioArrivo, feedback, danni, dannoAltro } = req.body;
+	const uid = req.user?.uid;
+	
+	if (!uid) return res.redirect('/login');
+	if (!rideId) {
+		req.session.error = 'ID corsa mancante';
+		return res.redirect('/avvia-corsa');
+	}
+	
+	try {
+		const ride = await firestoreHelpers.getDoc('rides', rideId);
+		
+		if (!ride) {
+			req.session.error = 'Corsa non trovata';
+			return res.redirect('/avvia-corsa');
+		}
+		
+		if (ride.userId !== uid) {
+			req.session.error = 'Accesso non autorizzato a questa corsa';
+			return res.redirect('/avvia-corsa');
+		}
+		
+		if (ride.status !== 'in_riepilogo') {
+			req.session.error = 'Corsa non valida per la conferma';
+			return res.redirect('/avvia-corsa');
+		}
+		
+		const costo = ride.costo || 0;
+		const puntiGuadagnati = ride.puntiCorsa || 0;
+		const batteriaFinale = ride.batteriaFinale || null;
+		
+		let danniMultipli = danni || [];
+		if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
+		if (dannoAltro?.trim()) danniMultipli.push(dannoAltro.trim());
+		
+		const mezzi = await firestoreHelpers.getWhere('mezzi', 'id', '==', ride.mezzoId);
+		
+		if (batteriaFinale !== null && batteriaFinale < 15 && ride.mezzoElettrico) {
+			if (!danniMultipli.includes('Batteria scarica')) danniMultipli.push('Batteria scarica');
+		}
+		
+		const user = await firestoreHelpers.getDoc('users', uid);
+		const nomeUtente = user?.nome || uid;
+		
+		const saldoPostCorsa = Number(((user?.saldo || 0) - costo).toFixed(2));
+		const puntiPostCorsa = Number(((user?.puntiFedelta || 0) + puntiGuadagnati).toFixed(2));
+		
+		const updatePromises = [];
 
-  if (!uid) return res.redirect('/login');
-  if (!rideId) {
-    req.session.error = 'ID corsa mancante';
-    return res.redirect('/avvia-corsa');
-  }
+		updatePromises.push(
+			db.collection('rides').doc(rideId).update({
+				parcheggioArrivo: Number(parcheggioArrivo),
+				batteria: batteriaFinale,
+				danni: danniMultipli.join(', '),
+				feedback: feedback || '',
+				dataConferma: admin.firestore.FieldValue.serverTimestamp(),
+				status: 'completata',
+				dataCompletamento: admin.firestore.FieldValue.serverTimestamp()
+			})
+		);
+		
+		if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
+			for (const tipoDanno of danniMultipli) {
+				if (tipoDanno?.trim()) {
+					updatePromises.push(
+						db.collection('danni').add({
+							mezzoId: ride.mezzoId,
+							parcheggio: Number(parcheggioArrivo),
+							tipoDanno: tipoDanno.trim(),
+							segnalatoDa: nomeUtente,
+							dataSegnalazione: admin.firestore.FieldValue.serverTimestamp(),
+							rideId
+						})
+					);
+				}
+			}
+		}
+		
+		let nuovoStatoMezzo = (danniMultipli.length > 0 && danniMultipli[0] !== '') ? 'Non disponibile' : 'Disponibile';
+		
+		if (mezzi.length > 0) {
+			updatePromises.push(
+				firestoreHelpers.updateByNumericId('mezzi', 'id', ride.mezzoId, {
+					stato: nuovoStatoMezzo,
+					id_parcheggio: Number(parcheggioArrivo),
+					ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
+				})
+			);
+		}
+		
+		const userUpdates = {
+			puntiFedelta: puntiPostCorsa,
+			saldo: saldoPostCorsa,
+			ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
+		};
+		
+		if (saldoPostCorsa < 0) {
+			userUpdates.stato_profilo = 'sospeso';
+			userUpdates.numeroSospensioni = admin.firestore.FieldValue.increment(1);
+		}
+		
+		updatePromises.push(
+			db.collection('users').doc(uid).update(userUpdates)
+		);
+		
+		await Promise.all(updatePromises);
 
-  try {
-    const rideRef = admin.firestore().collection('rides').doc(rideId);
-    const rideDoc = await rideRef.get();
-
-    if (!rideDoc.exists) {
-      req.session.error = 'Corsa non trovata';
-      return res.redirect('/avvia-corsa');
-    }
-
-    const rideData = rideDoc.data();
-    if (rideData.userId !== uid) {
-      req.session.error = 'Accesso non autorizzato a questa corsa';
-      return res.redirect('/avvia-corsa');
-    }
-    if (rideData.status !== 'in_riepilogo') {
-      req.session.error = 'Corsa non valida per la conferma';
-      return res.redirect('/avvia-corsa');
-    }
-
-    const costo = rideData.costo || 0;
-
-    let danniMultipli = danni || [];
-    if (!Array.isArray(danniMultipli)) danniMultipli = [danniMultipli];
-    if (dannoAltro?.trim()) danniMultipli.push(dannoAltro.trim());
-
-    // Aggiorna dettagli corsa (ma NON chiudere ancora se saldo negativo)
-    await rideRef.update({
-      parcheggioArrivo: Number(parcheggioArrivo),
-      batteria: batteria ? Number(batteria) : null,
-      danni: danniMultipli.join(', '),
-      feedback: feedback || '',
-      // status aggiornato più sotto
-      dataConferma: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    // Registra danni segnalati
-    const userDoc = await admin.firestore().collection('users').doc(uid).get();
-    const nomeUtente = userDoc.exists ? userDoc.data().nome : uid;
-    if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
-      for (const tipoDanno of danniMultipli) {
-        if (tipoDanno && tipoDanno.trim()) {
-          await admin.firestore().collection('danni').add({
-            mezzoId: rideData.mezzoId,
-            parcheggio: Number(parcheggioArrivo),
-            tipoDanno: tipoDanno.trim(),
-            segnalatoDa: nomeUtente,
-            dataSegnalazione: admin.firestore.FieldValue.serverTimestamp(),
-            rideId: rideId
-          });
-        }
-      }
-    }
-
-    // Aggiorna stato mezzo (lo rendiamo disponibile se niente danni)
-    const mezzoSnap = await admin.firestore()
-      .collection('mezzi')
-      .where('id', '==', rideData.mezzoId)
-      .limit(1)
-      .get();
-
-    let nuovoStatoMezzo = 'Disponibile';
-    if (danniMultipli.length > 0 && danniMultipli[0] !== '') {
-      nuovoStatoMezzo = 'Non disponibile';
-    }
-    if (!mezzoSnap.empty) {
-      await mezzoSnap.docs[0].ref.update({
-        stato: nuovoStatoMezzo,
-        id_parcheggio: Number(parcheggioArrivo),
-        ultimoUtilizzo: admin.firestore.FieldValue.serverTimestamp()
-      });
-    }
-
-    // Calcolo saldo post-corsa
-    const userRef = admin.firestore().collection('users').doc(uid);
-    const userData = userDoc.data();
-    const saldoUtente = userData.saldo || 0;
-    const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
-
-    // Punti fedeltà (calcolati ma accreditati solo quando finalizziamo)
-    const puntiPerEuro = costo / 10;
-    const guadagnoPunti = 1 + puntiPerEuro;
-    const puntiTotali = Number(guadagnoPunti.toFixed(2));
-    const puntiUtente = userData.puntiFedelta || 0;
-    const puntiPostCorsa = Number((puntiUtente + puntiTotali).toFixed(2));
-
-    if (saldoPostCorsa < 0) {
-      // ❗ NON sospendere, NON scalare saldo, NON marcare completata.
-      // Mettiamo la corsa in "pending payment" e reindirizziamo alla ricarica
-      await rideRef.update({
-        status: 'pending_payment',
-        costo: costo,
-        durataMinuti: rideData.durataMinuti ?? null,
-        pendingSince: admin.firestore.FieldValue.serverTimestamp()
-      });
-
-      const deficit = Math.abs(saldoPostCorsa).toFixed(2);
-      // opzionale: memorizza id in sessione
-      req.session.pendingRideId = rideId;
-
-      return res.redirect(`/gestione-credito?need=${deficit}&return=${encodeURIComponent('/finalizza-ride?rideId=' + rideId)}`);
-    }
-
-    // Saldo sufficiente → chiusura definitiva
-    await userRef.update({
-      puntiFedelta: puntiPostCorsa,
-      saldo: saldoPostCorsa,
-      ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    await rideRef.update({
-      status: 'completata',
-      dataCompletamento: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    if (req.user) {
-      req.user.saldo = saldoPostCorsa;
-      req.user.puntiFedelta = puntiPostCorsa;
-    }
-
-    res.redirect('/');
-
-  } catch (err) {
-    console.error(err);
-    req.session.error = 'Errore nella conferma della corsa';
-    res.redirect('/avvia-corsa');
-  }
+		if (req.user) {
+			req.user.saldo = saldoPostCorsa;
+			req.user.puntiFedelta = puntiPostCorsa;
+		}
+		
+		if (mezzi.length > 0 && (!mqttClient || !mqttClient.connected)) {
+			await connectMqttClient(uid, req.user.ruolo);
+		}
+		
+		if (mqttClient && mqttClient.connected) {
+			const comando = {
+				action: nuovoStatoMezzo === 'Disponibile' ? 'sblocca' : 'blocca',
+				mezzoId: ride.mezzoId,
+				userId: uid,
+				timestamp: new Date().toISOString()
+			};
+			
+			try {
+				mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 });
+			} catch (mqttError) {
+				console.error('Errore pubblicazione MQTT:', mqttError);
+			}
+		}
+		
+		res.redirect(`/ricevuta-corsa?rideId=${rideId}`);
+	} catch (err) {
+		console.error('Errore nella conferma della corsa:', err);
+		req.session.error = 'Errore nella conferma della corsa';
+		res.redirect('/avvia-corsa');
+	}
 });
 
-app.get('/finalizza-ride', async (req, res) => {
-  if (!req.user) return res.redirect('/login');
-  const { rideId } = req.query;
-  if (!rideId) {
-    req.session.error = 'ID corsa mancante';
-    return res.redirect('/');
-  }
-
-  try {
-    const rideRef = admin.firestore().collection('rides').doc(rideId);
-    const rideDoc = await rideRef.get();
-    if (!rideDoc.exists) {
-      req.session.error = 'Corsa non trovata';
-      return res.redirect('/');
-    }
-    const ride = rideDoc.data();
-    if (ride.userId !== req.user.uid) {
-      req.session.error = 'Accesso non autorizzato';
-      return res.redirect('/');
-    }
-    if (ride.status !== 'pending_payment' && ride.status !== 'in_riepilogo') {
-      // se fosse già completata, vai via sereno
-      return res.redirect('/');
-    }
-
-    const userRef = admin.firestore().collection('users').doc(req.user.uid);
-    const userDoc = await userRef.get();
-    const user = userDoc.data();
-    const costo = ride.costo || 0;
-
-    const saldoPost = Number(((user.saldo || 0) - costo).toFixed(2));
-
-    if (saldoPost < 0) {
-      // ❌ non ha ricaricato a sufficienza → sospendi ORA e chiudi con debito
-      await userRef.update({
-        stato_profilo: 'sospeso'
-      });
-
-      await admin.firestore().collection('utentiSospesi').doc(req.user.uid).set({
-        email: user.email,
-        nome: user.nome,
-        dataSospensione: admin.firestore.FieldValue.serverTimestamp(),
-        saldo: saldoPost
-      });
-
-      await rideRef.update({
-        status: 'completata',
-        dataCompletamento: admin.firestore.FieldValue.serverTimestamp(),
-        debito: Math.abs(saldoPost)
-      });
-
-      if (req.user) req.user.stato_profilo = 'sospeso';
-      return res.redirect('/profile'); // o una pagina con messaggio chiaro
-    }
-
-    // ha ricaricato sufficientemente → scala saldo, accredita punti e chiudi
-    const puntiPerEuro = costo / 10;
-    const guadagnoPunti = 1 + puntiPerEuro;
-    const puntiTotali = Number(guadagnoPunti.toFixed(2));
-    const puntiPost = Number(((user.puntiFedelta || 0) + puntiTotali).toFixed(2));
-
-    await userRef.update({
-      saldo: saldoPost,
-      puntiFedelta: puntiPost,
-      ultimaCorsa: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    await rideRef.update({
-      status: 'completata',
-      dataCompletamento: admin.firestore.FieldValue.serverTimestamp()
-    });
-
-    if (req.user) {
-      req.user.saldo = saldoPost;
-      req.user.puntiFedelta = puntiPost;
-    }
-
-    return res.redirect('/');
-
-  } catch (error) {
-    console.error('Errore finalizzazione ride:', error);
-    req.session.error = 'Errore nella finalizzazione della corsa';
-    return res.redirect('/');
-  }
+app.get('/ricevuta-corsa', async (req, res) => {
+	if (!req.user) return res.redirect('/login');
+	
+	const rideId = req.query.rideId;
+	const automatica = req.query.automatica === 'true';
+	
+	if (!rideId) {
+		req.session.error = 'ID corsa non specificato';
+		return res.redirect('/');
+	}
+	
+	try {
+		const rideData = await firestoreHelpers.getDoc('rides', rideId);
+		
+		if (!rideData) {
+			req.session.error = 'Corsa non trovata';
+			return res.redirect('/');
+		}
+		
+		if (rideData.userId !== req.user.uid) {
+			req.session.error = 'Accesso non autorizzato';
+			return res.redirect('/');
+		}
+		
+		if (rideData.status !== 'completata' && rideData.status !== 'completata_automatica') {
+			req.session.error = 'Corsa non completata';
+			return res.redirect('/');
+		}
+		
+		const [parcheggioPartenzaData, parcheggioArrivoData] = await Promise.all([
+			firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioPartenza),
+			rideData.parcheggioArrivo ?
+				firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioArrivo) :
+				Promise.resolve([])
+		]);
+		
+		const parcheggioPartenzaNome = parcheggioPartenzaData.length > 0 ? parcheggioPartenzaData[0].nome : `Parcheggio ${rideData.parcheggioPartenza}`;
+		const parcheggioArrivoNome = parcheggioArrivoData.length > 0 ? parcheggioArrivoData[0].nome :
+			(rideData.parcheggioArrivo ? `Parcheggio ${rideData.parcheggioArrivo}` : 'Non specificato');
+		
+		const rideForTemplate = {
+			id: rideId,
+			...rideData,
+			startTime: rideData.startTime.toDate().toLocaleString('it-IT'),
+			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
+			durataMinuti: rideData.durataMinuti || 0,
+			costo: rideData.costo || 0,
+			puntiGuadagnati: rideData.puntiCorsa || 0,
+			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : [],
+			completataAutomaticamente: automatica || rideData.status === 'completata_automatica',
+			parcheggioPartenzaNome: parcheggioPartenzaNome,
+			parcheggioArrivoNome: parcheggioArrivoNome
+		};
+		
+		res.render('ricevuta-corsa', {
+			title: 'Corsa Completata - MobiShare',
+			currentPage: null,
+			ride: rideForTemplate,
+			user: req.user
+		});
+		
+	} catch (error) {
+		console.error('Errore conferma corsa:', error);
+		req.session.error = 'Errore nel caricamento della conferma';
+		res.redirect('/');
+	}
 });
 
 app.post('/danno-risolto', async (req, res) => {
-    const { dannoId, mezzoId } = req.body;
-    try {
-        // Cancella la segnalazione danno
-        await admin.firestore().collection('danni').doc(dannoId).delete();
-
-        // Controlla se ci sono altri danni per questo mezzo
-        const danniSnap = await admin.firestore().collection('danni')
-            .where('mezzoId', '==', mezzoId)
-            .get();
-
-        // Se non ci sono altri danni, metti il mezzo disponibile
-        if (danniSnap.empty) {
-            const mezziSnap = await admin.firestore().collection('mezzi')
-                .where('id', '==', Number(mezzoId))
-                .limit(1)
-                .get();
-            if (!mezziSnap.empty) {
-                await mezziSnap.docs[0].ref.update({
-                    stato: 'Disponibile'
-                });
-            }
-        }
-
-        res.redirect('/compiti-tecnici');
-    } catch (error) {
-        console.error('Errore nella risoluzione del danno:', error);
-        req.session.error = 'Errore nella risoluzione del danno';
-        res.redirect('/compiti-tecnici');
-    }
+	const { dannoId, mezzoId } = req.body;
+	try {
+		await db.collection('danni').doc(dannoId).delete();
+		const danniRimanenti = await firestoreHelpers.getWhere('danni', 'mezzoId', '==', Number(mezzoId));
+		console.log('Danni rimanenti:', danniRimanenti.length);
+		
+		if (danniRimanenti.length === 0) {
+			console.log('Nessun danno rimanente, impostando mezzo come disponibile');
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', Number(mezzoId), {
+				stato: 'Disponibile'
+			});
+		}
+		res.redirect('/compiti-tecnici');
+	} catch (error) {
+		console.error('Stack trace:', error.stack);
+		req.session.error = 'Errore nella risoluzione del danno: ' + error.message;
+		res.redirect('/compiti-tecnici');
+	}
 });
 
 app.get('/feedback', async(req, res) => {
-    try {
-        // Recupera tutte le corse ordinate per endTime decrescente
-        const ridesSnap = await admin.firestore()
-            .collection('rides')
-            .where('feedback', '!=', null)
-            .orderBy('endTime', 'desc')
-            .get();
-
-        // Ottieni tutti gli userId unici dai feedback
-        const userIds = Array.from(new Set(
-            ridesSnap.docs
-                .map(doc => doc.data())
-                .filter(data => data.feedback && data.feedback.trim().length > 0)
-                .map(data => data.userId)
-        ));
-
-        // Recupera i nomi degli utenti
-        const userDocs = await Promise.all(
-            userIds.map(uid =>
-                admin.firestore().collection('users').doc(uid).get()
-            )
-        );
-        const userIdToNome = {};
-        userDocs.forEach((doc, i) => {
-            userIdToNome[userIds[i]] = doc.exists ? doc.data().nome : userIds[i];
-        });
-
-        // Costruisci i feedback con il nome utente
-        const feedbacks = ridesSnap.docs
-            .map(doc => doc.data())
-            .filter(data => data.feedback && data.feedback.trim().length > 0)
-            .map(data => ({
-                nome: userIdToNome[data.userId] || data.userId,
-                testo: data.feedback || '',
-                danni: Array.isArray(data.danni)
-                    ? data.danni
-                    : (typeof data.danni === 'string' && data.danni.length > 0
-                        ? data.danni.split(',').map(d => d.trim())
-                        : []),
-                endTime: data.endTime && data.endTime.toDate ? data.endTime.toDate().toLocaleString('it-IT') : ''
-            }));
+	try {
+		const rides = await firestoreHelpers.getWhere('rides', 'feedback', '!=', null);
+		rides.sort((a, b) => b.endTime.toDate() - a.endTime.toDate());
 		
-        res.render('feedback', {
-            title: 'Feedback',
-            currentPage: 'feedback',
-            feedbacks
-        });
-    } catch (error) {
-        console.error('Errore nel recupero dei feedback:', error);
-        req.session.error = 'Errore nel recupero dei feedback';
-        return res.redirect('/feedback');
-    }
+		const userIds = [...new Set(rides.map(ride => ride.userId))];
+		const userDocs = await Promise.all(
+			userIds.map(uid => firestoreHelpers.getDoc('users', uid))
+		);
+		
+		const userIdToNome = {};
+		userDocs.forEach((user, i) => {
+			if (user) userIdToNome[userIds[i]] = user.nome || userIds[i];
+		});
+		
+		const feedbacks = rides
+			.filter(ride => ride.feedback && ride.feedback.trim().length > 0)
+			.map(ride => ({
+				nome: userIdToNome[ride.userId] || ride.userId,
+				testo: ride.feedback,
+				danni: Array.isArray(ride.danni) ? ride.danni :
+					(typeof ride.danni === 'string' && ride.danni.length > 0 ?
+						ride.danni.split(',').map(d => d.trim()) : []),
+				endTime: ride.endTime.toDate().toLocaleString('it-IT')
+			}));
+		
+		res.render('feedback', {
+			title: 'Feedback',
+			currentPage: 'feedback',
+			feedbacks
+		});
+	} catch (error) {
+		console.error('Errore nel recupero dei feedback:', error);
+		req.session.error = 'Errore nel recupero dei feedback';
+		return res.redirect('/feedback');
+	}
 });
 
+/*
+ IOT - MQTT
+ */
+app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		req.session.error = 'ID mezzo mancante';
+		return res.redirect('/stato-parcheggio');
+	}
+	
+	try {
+		const comando = {
+			action: 'blocca',
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione MQTT:', err);
+				req.session.error = 'Errore nell\'invio del comando IoT';
+				return res.redirect('/stato-parcheggio');
+			}
+			
+			req.session.success = 'Comando di blocco inviato al mezzo!';
+			res.redirect('/stato-parcheggio');
+		});
+		
+	} catch (error) {
+		console.error('Errore blocco mezzo:', error);
+		req.session.error = 'Errore nell\'invio del comando IoT';
+		res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		req.session.error = 'ID mezzo mancante';
+		return res.redirect('/stato-parcheggio');
+	}
+	
+	try {
+		const comando = {
+			action: 'sblocca',
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione MQTT:', err);
+				req.session.error = 'Errore nell\'invio del comando IoT';
+				return res.redirect('/stato-parcheggio');
+			}
+			
+			req.session.success = 'Comando di sblocco inviato al mezzo!';
+			res.redirect('/stato-parcheggio');
+		});
+		
+	} catch (error) {
+		console.error('Errore sblocco mezzo:', error);
+		req.session.error = 'Errore nell\'invio del comando IoT';
+		res.redirect('/stato-parcheggio');
+	}
+});
+
+app.post('/prenota-mezzo', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Devi essere loggato' });
+	}
+	
+	const { mezzoId } = req.body;
+	if (!mezzoId) {
+		return res.status(400).json({ error: 'ID mezzo mancante' });
+	}
+	
+	try {
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid);
+		}
+		
+		const prenotazione = {
+			mezzoId: Number(mezzoId),
+			userId: req.user.uid,
+			timestamp: new Date().toISOString()
+		};
+		
+		mqttClient.publish('mobishare/mezzi/prenotazione', JSON.stringify(prenotazione), { qos: 1 }, (err) => {
+			if (err) {
+				console.error('Errore pubblicazione prenotazione:', err);
+				return res.status(500).json({ error: 'Errore nella prenotazione' });
+			}
+			
+			// Ascolta la risposta
+			mqttClient.subscribe('mobishare/mezzi/risposta', (err) => {
+				if (err) {
+					console.error('Errore sottoscrizione risposta:', err);
+					return res.status(500).json({ error: 'Errore nella prenotazione' });
+				}
+			});
+			
+			// Timeout per la risposta
+			const timeout = setTimeout(() => {
+				res.status(408).json({ error: 'Timeout nella risposta del sistema' });
+			}, 10000);
+			
+			// Gestione risposta
+			const handleMessage = (topic, message) => {
+				if (topic === 'mobishare/mezzi/risposta') {
+					try {
+						const response = JSON.parse(message.toString());
+						if (response.mezzoId === Number(mezzoId) && response.userId === req.user.uid) {
+							clearTimeout(timeout);
+							mqttClient.removeListener('message', handleMessage);
+							
+							if (response.autorizzato) {
+								res.json({ success: true, message: 'Mezzo sbloccato con successo!' });
+							} else {
+								res.status(403).json({ error: 'Mezzo non disponibile o credito insufficiente' });
+							}
+						}
+					} catch (e) {
+						console.error('Errore parsing risposta:', e);
+					}
+				}
+			};
+			
+			mqttClient.on('message', handleMessage);
+		});
+		
+	} catch (error) {
+		console.error('Errore prenotazione:', error);
+		res.status(500).json({ error: 'Errore nella prenotazione' });
+	}
+});
+
+app.post('/create-payment-intent', async (req, res) => {
+	if (!req.user) {
+		req.session.error = 'Utente non autenticato';
+		return res.redirect('/gestione-credito');
+	}
+	
+	try {
+		const { amount } = req.body;
+		
+		// centesimi (Stripe lavora con la valuta più piccola)
+		const amountInCents = Math.round(amount * 100);
+		
+		const paymentIntent = await stripe.paymentIntents.create({
+			amount: amountInCents,
+			currency: 'eur',
+			metadata: {
+				userId: req.user.uid,
+				email: req.user.email
+			},
+			payment_method_types: ['card'],
+		});
+		
+		res.json({
+			clientSecret: paymentIntent.client_secret,
+			paymentIntentId: paymentIntent.id
+		});
+	} catch (error) {
+		console.error('Errore creazione Payment Intent:', error);
+		req.session.error = 'Errore nella creazione del pagamento: ' + error.message;
+		res.status(500).json({ error: 'Errore nella creazione del pagamento' });
+	}
+});
+
+setInterval(async () => {
+	try {
+		const corseInRiepilogo = await firestoreHelpers.getWhere('rides', 'status', '==', 'in_riepilogo');
+		const now = new Date();
+		const tempoMaxRiepilogoMs = 20 * 60 * 1000;
+		
+		for (const corsa of corseInRiepilogo) {
+			const scadenza = new Date(corsa.endTime.toDate().getTime() + tempoMaxRiepilogoMs);
+			
+			if (now > scadenza) {
+				await gestisciScadenzaCorsa(corsa.id);
+				console.log(`Corsa ${corsa.id} completata automaticamente per scadenza.`);
+			}
+		}
+	} catch (err) {
+		console.error('Errore gestione corse scadute:', err);
+	}
+}, 30000);
+
+
 app.listen(port, () => {
-	console.log(`MobiShare running at http://localhost:${port}`);
+	console.log(`
+███    ███  ██████  ██████  ██ ███████ ██   ██  █████  ██████  ███████
+████  ████ ██    ██ ██   ██ ██ ██      ██   ██ ██   ██ ██   ██ ██
+██ ████ ██ ██    ██ ██████  ██ ███████ ███████ ███████ ██████  █████
+██  ██  ██ ██    ██ ██   ██ ██      ██ ██   ██ ██   ██ ██   ██ ██
+██      ██  ██████  ██████  ██ ███████ ██   ██ ██   ██ ██   ██ ███████ `);
+	console.log(`MobiShare is running on http://localhost:${port}`);
 });

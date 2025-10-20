@@ -11,7 +11,7 @@
     <div class="login-form-container">
         <form action="/login" method="POST" class="login-form">
             <h2 class="login-title">Login</h2>
-
+            <%- include('partials/error-box') %>
             <div class="form-group">
                 <label for="email">Email</label>
                 <input type="email" id="email" name="email" placeholder="Username" required>
@@ -20,13 +20,6 @@
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" placeholder="Password" required>
             </div>
-
-            <% if (locals.error) { %>
-                <div class="alert error"><%= error %></div>
-            <% } %>
-            <% if (locals.success) { %>
-                <div class="alert success"><%= success %></div>
-            <% } %>
 
             <button type="submit" class="login-button">Accedi</button>
 
