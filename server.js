@@ -481,6 +481,22 @@ app.get('/rate', async (req, res) => {
 	}
 });
 
+app.get('/shop', async (req, res) => {
+	try {
+		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
+		const shopItems = shopSnap.docs.map(doc => ({
+			id: doc.id,
+			...doc.data()
+		}));
+		
+		res.render('shop', { title: 'Shop', currentPage: 'shop', shopItems });
+		
+	} catch (error) {
+		console.error('Errore nel recupero degli item dello shop:', error);
+		res.status(500).send('Errore nel recupero degli item dello shop');
+	}
+});
+
 app.post('/shop/redeem', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });

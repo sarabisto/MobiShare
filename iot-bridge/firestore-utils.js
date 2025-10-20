@@ -80,3 +80,4 @@ module.exports = {
 	updateVehicleStatus,
 	verificaPrenotazione
 };
+
