@@ -96,3 +96,29 @@ body {
         font-size: 1.6rem;
     }
 }
+
+.battery-edit-form {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.battery-edit-form .input-group {
+    width: auto;
+}
+
+.battery-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.battery-progress {
+    flex-grow: 1;
+    height: 20px;
+}
+
+.battery-label {
+    min-width: 40px;
+    text-align: right;
+}

@@ -25,6 +25,7 @@ mqttClient.on('connect', () => {
 	
 	mqttClient.subscribe([
 		'mobishare/mezzi/stato',
+		'mobishare/mezzi/batteria',
 		'mobishare/mezzi/comando',
 		'mobishare/mezzi/notifiche',
 		'mobishare/mezzi/prenotazione',
@@ -67,6 +68,10 @@ mqttClient.on('message', (topic, message) => {
 			case 'mobishare/mezzi/lista_completa':
 				//console.log(`mobishare/mezzi/lista_completa: Ricevuti ${data.count} veicoli`);
 				handleCompleteVehicleList(data);
+				break;
+			case 'mobishare/mezzi/batteria':
+				//console.log(`mobishare/mezzi/batteria: Dettagli messaggio:`, data);
+				updateVehicleBattery(data);
 				break;
 			
 			default:
@@ -128,6 +133,67 @@ async function updateVehicleState(data) {
 	if (oldState !== stato) {
 		console.log(`-Veicolo ${mezzoId} cambiato: ${oldState} → ${stato}`);
 	}
+}
+
+async function updateVehicleBattery(data) {
+	const { mezzoId, batteria, source } = data;
+	
+	console.log(`Aggiornamento batteria per mezzo ${mezzoId}: ${batteria}% (fonte: ${source || 'sconosciuta'})`);
+	
+	if (!vehicles.has(mezzoId)) {
+		console.log(`➕ Nuovo veicolo rilevato via aggiornamento batteria: ${mezzoId}`);
+		vehicles.set(mezzoId, {
+			id: mezzoId,
+			stato: 'sconosciuto',
+			batteria: batteria,
+			tipo: 'Mezzo',
+			isElettrico: true,
+			luce: { on: false, color: '#000000' },
+			ultimoAggiornamento: new Date()
+		});
+	}
+	
+	const vehicle = vehicles.get(mezzoId);
+	const vecchiaBatteria = vehicle.batteria;
+
+	if(batteria < 25)
+		vehicle.stato = 'Non disponibile';
+	else if(vehicle.stato === 'Non disponibile' && batteria >= 25)
+		vehicle.stato = 'Disponibile';
+
+	vehicle.batteria = batteria;
+	vehicle.ultimoAggiornamento = new Date();
+	
+	// Aggiorna il colore della luce in base alla batteria se il mezzo è elettrico
+	if (vehicle.isElettrico) {
+		updateBatteryLight(mezzoId, batteria);
+	}
+	
+	io.emit('vehicle-update', Array.from(vehicles.values()));
+	
+	if (vecchiaBatteria !== batteria) {
+		console.log(`-Batteria mezzo ${mezzoId} aggiornata: ${vecchiaBatteria}% → ${batteria}%`);
+	}
+	
+}
+
+function updateBatteryLight(mezzoId, batteria) {
+	if (!vehicles.has(mezzoId)) return;
+	
+	const vehicle = vehicles.get(mezzoId);
+	let color = '#000000';
+	let on = true;
+	
+	// Colori in base al livello della batteria
+	if (batteria >= 75) {
+		color = '#00ff00'; // Verde - Batteria alta
+	} else if (batteria >= 25) {
+		color = '#ffff00'; // Giallo - Batteria media
+	} else {
+		color = '#ff0000'; // Rosso - Batteria bassa
+	}
+	
+	vehicle.luce = { on, color };
 }
 
 function handleVehicleAddRemove(data) {

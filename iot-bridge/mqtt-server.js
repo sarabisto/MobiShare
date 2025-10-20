@@ -2,7 +2,7 @@ const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 
 const { verifyMqttAuth } = require('./mqtt-auth');
-const { updateVehicleStatus, verificaPrenotazione } = require('./firestore-utils');
+const { updateVehicleStatus, verificaPrenotazione, updateVehicleBattery } = require('./firestore-utils');
 const { generateVehicleLampJSON, updateMezzoLight, waitForEmulatorLink, syncAllLights, setupFirestoreSync } = require('./emulator-utils');
 
 dotenv.config();
@@ -172,7 +172,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 		return callback(null, sub);
 	}
 	
-	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta'].includes(topic)) {
+	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta', 'mobishare/mezzi/batteria'].includes(topic)) {
 		return callback(null, sub);
 	}
 	
@@ -213,6 +213,27 @@ aedes.on('publish', async (packet, client) => {
 					nuovoStato = 'Disponibile';
 				} else if (comando.action === 'in_uso') {
 					nuovoStato = 'In uso';
+				} else if(comando.action === 'batteria') {
+					await updateVehicleBattery(comando.mezzoId, comando.batteria);
+
+					const statoMessage = {
+						mezzoId: comando.mezzoId,
+						batteria: comando.batteria,
+						userId: client.userId,
+						timestamp: new Date().toISOString(),
+						source: 'battery_update'
+					};
+
+					console.log(`📤 PUBBLICANDO su mobishare/mezzi/batteria:`, statoMessage);
+					
+					aedes.publish({
+						topic: 'mobishare/mezzi/batteria',
+						payload: JSON.stringify(statoMessage),
+						qos: 1,
+						retain: true
+					});
+
+					console.log(`✅ Messaggio batteria pubblicato per mezzo ${comando.mezzoId}`);
 				}
 				
 				if (nuovoStato) {
@@ -277,8 +298,7 @@ aedes.on('publish', async (packet, client) => {
 			} catch (err) {
 				console.error('❌Errore prenotazione:', err.message);
 			}
-		}
-		
+		}	
 	} catch (error) {
 		console.error('❌Error processing message:', error);
 	}

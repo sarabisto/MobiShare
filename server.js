@@ -484,7 +484,56 @@ app.get('/rate', async (req, res) => {
 		return res.redirect('/rate');
 	}
 });
+app.get('/rides', async (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
 
+    try {
+        // Recupera tutte le corse dell'utente
+        const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+        
+        // Arricchisci i dati con i nomi dei parcheggi
+        const ridesConDettagli = await Promise.all(
+            rides.map(async (ride) => {
+                const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
+                    firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioPartenza),
+                    ride.parcheggioArrivo ? 
+                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) : 
+                        Promise.resolve([])
+                ]);
+
+                return {
+                    ...ride,
+                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ? 
+                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` : 
+                        `Parcheggio ${ride.parcheggioPartenza}`,
+                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ? 
+                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` : 
+                        (ride.parcheggioArrivo ? `Parcheggio ${ride.parcheggioArrivo}` : null)
+                };
+            })
+        );
+
+        // Ordina dalla più recente alla più vecchia
+        ridesConDettagli.sort((a, b) => b.startTime.toDate() - a.startTime.toDate());
+
+        res.render('rides', {
+            title: 'Le mie corse - MobiShare',
+            currentPage: 'my-rides',
+            rides: ridesConDettagli
+        });
+
+    } catch (error) {
+        console.error('Errore nel recupero delle corse:', error);
+        req.session.error = 'Errore nel caricamento della cronologia corse';
+        res.render('rides', {
+            title: 'Le mie corse - MobiShare',
+            currentPage: 'my-rides',
+            rides: []
+        });
+    }
+});
 app.get('/shop', async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
@@ -778,33 +827,112 @@ app.get('/api/mqtt-token', async (req, res) => {
 
 
 app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
-	try {
-		const [mezzi, parcheggi] = await Promise.all([
-			firestoreHelpers.getCollection('mezzi'),
-			firestoreHelpers.getCollection('parcheggi')
-		]);
+    try {
+
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid, req.user.ruolo);
+		}
 		
-		const mezziConBatteria = mezzi.map(m => {
-			const tipo = m.tipo || 'Mezzo';
-			const id = m.id;
-			
-			const isElettrico =
-				tipo.toLowerCase().includes('elettric') || tipo.toLowerCase().includes('monopattino');
-			
-			return {
-				...m,
-				displayName: `#${id}`,
-				batteria: isElettrico ? (m.batteria ?? 0) : null
-			};
-		});
-		
-		res.render('stato-batteria-mezzi', {mezzi: mezziConBatteria, parcheggi, error: null, success: null});
-	} catch (e) {
-		console.error('Errore stato-batteria-mezzi:', e);
-		res.render('stato-batteria-mezzi', {mezzi: [], parcheggi: [], error: 'Errore nel recupero mezzi', success: null});
-	}
+        const [mezzi, parcheggi] = await Promise.all([
+            firestoreHelpers.getCollection('mezzi'),
+            firestoreHelpers.getCollection('parcheggi')
+        ]);
+        
+        const mezziConBatteria = mezzi.map(m => {
+            const tipo = m.tipo || 'Mezzo';
+            const id = m.id;
+            
+            const isElettrico =
+                tipo.toLowerCase().includes('elettric') || 
+                tipo.toLowerCase().includes('monopattino') ||
+                m.isElettrico;
+            
+            return {
+                ...m,
+                displayName: `#${id}`,
+                batteria: isElettrico ? (m.batteria ?? 0) : null,
+                isElettrico: isElettrico
+            };
+        });
+        
+        // Ottieni l'ID del mezzo da modificare dal query parameter
+        const editingMezzoId = req.query.edit || null;
+        
+        res.render('stato-batteria-mezzi', {
+            mezzi: mezziConBatteria, 
+            parcheggi, 
+            error: null, 
+            success: null,
+            editingMezzoId: editingMezzoId  // Passa questa variabile al template
+        });
+    } catch (e) {
+        console.error('Errore stato-batteria-mezzi:', e);
+        res.render('stato-batteria-mezzi', {
+            mezzi: [], 
+            parcheggi: [], 
+            error: 'Errore nel recupero mezzi', 
+            success: null,
+            editingMezzoId: null
+        });
+    }
 });
 
+// Route POST per aggiornare la batteria di un mezzo
+app.post('/aggiorna-batteria-mezzo', requireGestore, async (req, res) => {
+    const { mezzoId, batteria } = req.body;
+        
+    if (!mezzoId || batteria === undefined || batteria === null) {
+        req.session.error = 'ID mezzo e valore batteria sono obbligatori';
+        return res.redirect('/stato-batteria-mezzi');
+    }
+    
+    const batteriaValue = parseInt(batteria);
+    
+    if (isNaN(batteriaValue) || batteriaValue < 0 || batteriaValue > 100) {
+        req.session.error = 'Il valore della batteria deve essere un numero tra 0 e 100';
+        return res.redirect('/stato-batteria-mezzi');
+    }
+    
+    try {        
+		if (!mqttClient || !mqttClient.connected) {
+			await connectMqttClient(req.user.uid, req.user.ruolo);
+		}
+
+		await new Promise(resolve => setTimeout(resolve, 1000));
+
+        // Invia comando MQTT per aggiornare lo stato IoT (opzionale)
+        if (mqttClient && mqttClient.connected) {
+            const comando = {
+                action: 'batteria',
+                mezzoId: Number(mezzoId),
+                batteria: batteriaValue,
+                userId: req.user?.uid,
+                timestamp: new Date().toISOString()
+            };
+            
+            mqttClient.publish('mobishare/mezzi/comando', JSON.stringify(comando), { qos: 1 }, (err) => {
+                if (err) {
+                    console.error('Errore pubblicazione MQTT:', err);
+                    req.session.error = 'Errore nell\'invio del comando IoT';
+                    return res.redirect('/stato-batteria-mezzi');
+                }
+                
+                req.session.success = `Batteria del mezzo ${mezzoId} aggiornata a ${batteriaValue}%`;
+                res.redirect('/stato-batteria-mezzi');
+            });
+        } else {
+            // Se MQTT non è connesso, redirect comunque
+            console.log('MQTT client non connesso, salto invio comando');
+            req.session.success = `Batteria del mezzo ${mezzoId} aggiornata a ${batteriaValue}%`;
+            res.redirect('/stato-batteria-mezzi');
+        }
+        
+    } catch (error) {
+        console.error('Errore nell\'aggiornamento della batteria:', error);
+        req.session.error = 'Errore durante l\'aggiornamento della batteria: ' + error.message;
+        res.redirect('/stato-batteria-mezzi');
+    }
+});
 
 app.get('/products', (req, res) => {
 	res.render('mezzi', {
@@ -1861,10 +1989,10 @@ app.get('/feedback', async(req, res) => {
  IOT - MQTT
  */
 app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
-	const { mezzoId } = req.body;
+	const { mezzoId, redirectTo } = req.body;
 	if (!mezzoId) {
 		req.session.error = 'ID mezzo mancante';
-		return res.redirect('/stato-parcheggio');
+		return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 	}
 	
 	try {
@@ -1883,25 +2011,25 @@ app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
 			if (err) {
 				console.error('Errore pubblicazione MQTT:', err);
 				req.session.error = 'Errore nell\'invio del comando IoT';
-				return res.redirect('/stato-parcheggio');
+				return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 			}
 			
 			req.session.success = 'Comando di blocco inviato al mezzo!';
-			res.redirect('/stato-parcheggio');
+			return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 		});
 		
 	} catch (error) {
 		console.error('Errore blocco mezzo:', error);
 		req.session.error = 'Errore nell\'invio del comando IoT';
-		res.redirect('/stato-parcheggio');
+		return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 	}
 });
 
 app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
-	const { mezzoId } = req.body;
+	const { mezzoId, redirectTo } = req.body;
 	if (!mezzoId) {
 		req.session.error = 'ID mezzo mancante';
-		return res.redirect('/stato-parcheggio');
+		return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 	}
 	
 	try {
@@ -1920,17 +2048,17 @@ app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
 			if (err) {
 				console.error('Errore pubblicazione MQTT:', err);
 				req.session.error = 'Errore nell\'invio del comando IoT';
-				return res.redirect('/stato-parcheggio');
+				return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 			}
 			
 			req.session.success = 'Comando di sblocco inviato al mezzo!';
-			res.redirect('/stato-parcheggio');
+			return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 		});
 		
 	} catch (error) {
 		console.error('Errore sblocco mezzo:', error);
 		req.session.error = 'Errore nell\'invio del comando IoT';
-		res.redirect('/stato-parcheggio');
+		return res.redirect('/' + (redirectTo || 'stato-parcheggio'));
 	}
 });
 
