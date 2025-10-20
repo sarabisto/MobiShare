@@ -2,12 +2,8 @@ const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 
 const { verifyMqttAuth } = require('./mqtt-auth');
-<<<<<<< HEAD
-const { getVehicleCount } = require('./firestore-utils');
-=======
 const { updateVehicleStatus, verificaPrenotazione } = require('./firestore-utils');
 const { generateVehicleLampJSON, updateMezzoLight, waitForEmulatorLink, syncAllLights, setupFirestoreSync } = require('./emulator-utils');
->>>>>>> dd2fc14977a16c8382daa6756713837de0a75f3a
 
 dotenv.config();
 
