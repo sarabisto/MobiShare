@@ -6,6 +6,9 @@ const dotenv = require('dotenv');
 const session = require('express-session');
 const mqtt = require('mqtt');
 const axios = require('axios')
+const FormData = require('form-data');
+const fileUpload = require('express-fileupload');
+
 
 const {
 	loginUser,
@@ -114,7 +117,7 @@ async function connectMqttClient(userId, ruolo) {
 
 module.exports.mqttClient = mqttClient;
 
-//--------------------------------------------------------------------------------------------------
+//----------------------------------------@----------------------------------------------------------
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -122,6 +125,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(fileUpload());
 app.use(session({
 	secret: process.env.SESSION_SECRET || 'mobishare-secret',
 	resave: false,
@@ -2030,6 +2034,182 @@ app.post('/create-payment-intent', async (req, res) => {
 		console.error('Errore creazione Payment Intent:', error);
 		req.session.error = 'Errore nella creazione del pagamento: ' + error.message;
 		res.status(500).json({ error: 'Errore nella creazione del pagamento' });
+	}
+});
+
+// AI
+app.post('/api/verify-password', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	const { password } = req.body;
+	
+	try {
+		const { success } = await loginUser(req.user.email, password);
+		
+		if (success) {
+			res.json({ success: true, message: 'Password verificata' });
+		} else {
+			res.status(401).json({ error: 'Password non valida' });
+		}
+	} catch (error) {
+		console.error('Errore verifica password:', error);
+		res.status(500).json({ error: 'Errore nella verifica' });
+	}
+});
+
+app.post('/api/face-recognition/register', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	if (!req.files || !req.files.image) {
+		return res.status(400).json({ error: 'Nessuna immagine fornita' });
+	}
+	
+	try {
+		const formData = new FormData();
+		const imageBuffer = req.files.image.data;
+		
+		formData.append('image', imageBuffer, {
+			filename: 'face.jpg',
+			contentType: 'image/jpeg'
+		});
+		
+		const pythonResponse = await axios.post(
+			'http://localhost:8100/api/ai-bridge/face_recognition/register',
+			formData,
+			{
+				headers: {
+					...formData.getHeaders(),
+					username: req.user.uid
+				},
+				timeout: 30000
+			}
+		);
+		
+		if (pythonResponse.data.status === 'success') {
+			await admin.firestore().collection('users').doc(req.user.uid).update({
+				faceRegistered: true,
+				faceRegistrationDate: admin.firestore.FieldValue.serverTimestamp()
+			});
+			
+			res.json({ success: true, message: 'Volto registrato con successo' });
+		} else {
+			throw new Error(pythonResponse.data.detail);
+		}
+	} catch (error) {
+		console.error('Errore registrazione facciale:', error);
+		
+		if (error.response) {
+			res.status(error.response.status).json({
+				error: error.response.data.detail || 'Errore nel servizio di riconoscimento facciale'
+			});
+		} else {
+			res.status(500).json({
+				error: 'Servizio di riconoscimento facciale non disponibile'
+			});
+		}
+	}
+});
+
+app.post('/api/face-recognition/verify', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	if (!req.files || !req.files.image) {
+		return res.status(400).json({ error: 'Nessuna immagine fornita' });
+	}
+	
+	try {
+		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
+		const userData = userDoc.data();
+		
+		if (!userData?.faceRegistered) {
+			return res.status(400).json({ error: 'Utente non registrato per il riconoscimento facciale' });
+		}
+		
+		const formData = new FormData();
+		const imageBuffer = req.files.image.data;
+		formData.append('image', imageBuffer, {
+			filename: 'verify_face.jpg',
+			contentType: 'image/jpeg'
+		});
+		
+		const pythonResponse = await axios.post(
+			'http://localhost:8100/api/ai-bridge/face_recognition/verify',
+			formData,
+			{ headers: { ...formData.getHeaders() }, timeout: 30000 }
+		);
+		
+		res.json({
+			success: true,
+			verified: pythonResponse.data.verified
+		});
+	} catch (error) {
+		console.error('Errore verifica facciale:', error);
+		
+		if (error.response) {
+			res.status(error.response.status).json({
+				error: error.response.data.detail || 'Errore nella verifica facciale'
+			});
+		} else {
+			res.status(500).json({
+				error: 'Servizio di riconoscimento facciale non disponibile'
+			});
+		}
+	}
+});
+
+app.get('/api/face-recognition/status', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	try {
+		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
+		const userData = userDoc.data();
+		
+		res.json({
+			faceRegistered: userData?.faceRegistered || false,
+			registrationDate: userData?.faceRegistrationDate?.toDate() || null
+		});
+	} catch (error) {
+		console.error('Errore verifica stato:', error);
+		res.status(500).json({ error: 'Errore nel recupero dello stato' });
+	}
+});
+
+app.delete('/api/face-recognition/delete', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	try {
+		const faceEncodings = await admin.firestore()
+		.collection('face_encodings')
+		.where('username', '==', req.user.uid)
+		.get();
+		
+		const deletePromises = faceEncodings.docs.map(doc => doc.ref.delete());
+		await Promise.all(deletePromises);
+		
+		await admin.firestore().collection('users').doc(req.user.uid).update({
+			faceRegistered: false,
+			faceRegistrationDate: admin.firestore.FieldValue.delete()
+		});
+		
+		res.json({
+			success: true,
+			message: 'Registrazione facciale eliminata con successo',
+			deletedEncodings: faceEncodings.size
+		});
+		
+	} catch (error) {
+		console.error('Errore eliminazione:', error);
+		res.status(500).json({ error: 'Errore nell\'eliminazione della registrazione' });
 	}
 });
 
