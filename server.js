@@ -480,7 +480,56 @@ app.get('/rate', async (req, res) => {
 		return res.redirect('/rate');
 	}
 });
+app.get('/rides', async (req, res) => {
+    if (!req.user) {
+        return res.redirect('/login');
+    }
 
+    try {
+        // Recupera tutte le corse dell'utente
+        const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+        
+        // Arricchisci i dati con i nomi dei parcheggi
+        const ridesConDettagli = await Promise.all(
+            rides.map(async (ride) => {
+                const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
+                    firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioPartenza),
+                    ride.parcheggioArrivo ? 
+                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) : 
+                        Promise.resolve([])
+                ]);
+
+                return {
+                    ...ride,
+                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ? 
+                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` : 
+                        `Parcheggio ${ride.parcheggioPartenza}`,
+                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ? 
+                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` : 
+                        (ride.parcheggioArrivo ? `Parcheggio ${ride.parcheggioArrivo}` : null)
+                };
+            })
+        );
+
+        // Ordina dalla più recente alla più vecchia
+        ridesConDettagli.sort((a, b) => b.startTime.toDate() - a.startTime.toDate());
+
+        res.render('rides', {
+            title: 'Le mie corse - MobiShare',
+            currentPage: 'my-rides',
+            rides: ridesConDettagli
+        });
+
+    } catch (error) {
+        console.error('Errore nel recupero delle corse:', error);
+        req.session.error = 'Errore nel caricamento della cronologia corse';
+        res.render('rides', {
+            title: 'Le mie corse - MobiShare',
+            currentPage: 'my-rides',
+            rides: []
+        });
+    }
+});
 app.get('/shop', async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
