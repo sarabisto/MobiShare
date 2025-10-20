@@ -41,7 +41,10 @@ const uint32_t TASTI_IR[] = {
   0xFF4AB5,  // 8
   0xFF52AD,  // 9
   0xFF9867,  // pubblicazione batteria mezzo
-  0xFFB04F   // lettura potenziometro
+  0xFFB04F,  // lettura potenziometro
+  0xFF22DD,  // Non disponibile
+  0xFF02FD,  // In corso
+  0xFFC23D   // Disponibile
 };
 
 // ======= STATI CONNESSIONE =======
@@ -180,8 +183,6 @@ void pubblicaBatteria() {
         if (statoCorrente != nuovoStatoPrevisto) {
           statoCambiato = true;
           Serial.printf("🔄 Cambio stato necessario: '%s' → '%s'\n", statoCorrente.c_str(), nuovoStatoPrevisto.c_str());
-        } else {
-          Serial.printf("ℹ️ Stato già corretto: '%s'\n", statoCorrente.c_str());
         }
 
         vehicle["batteria"] = batteriaCorrente;
@@ -195,7 +196,7 @@ void pubblicaBatteria() {
   doc["mezzoId"] = mezzoSelezionato;
   doc["batteria"] = batteriaCorrente;
   doc["timestamp"] = millis();
-  doc["tipo"] = "manuale";
+  doc["source"] = "arduino";
 
   String jsonString;
   serializeJson(doc, jsonString);
@@ -254,7 +255,7 @@ void pubblicaStato(String azione) {
       digitalWrite(LED_VERDE, LOW);
       delay(100);
     }
-  }else {
+  } else {
     Serial.println("ℹ️ Stato non pubblicato (nessun cambio rilevato)");
   }
 }
@@ -542,10 +543,7 @@ void processaStatoMezzo(const char* jsonMessage) {
     Serial.println("⚠ Errore parsing stato mezzo");
     return;
   }
-
-  // ⚡ CONTROLLI SICURI PER BATTERIA E STATO
   bool hasStato = doc.containsKey("stato");
-  bool hasBatteria = doc.containsKey("batteria");
   bool hasMezzoId = doc.containsKey("mezzoId");
 
   if (!hasMezzoId) {
@@ -575,115 +573,25 @@ void processaStatoMezzo(const char* jsonMessage) {
       for (JsonObject vehicle : vehicles) {
         if (vehicle["id"] == mezzoId) {
           const char* vecchioStato = vehicle["stato"] | "Sconosciuto";
-          bool isElettrico = vehicle["isElettrico"] | false;
 
           // Aggiorna lo stato del mezzo nella lista locale
           vehicle["stato"] = nuovoStato;
           aggiornato = true;
 
-          Serial.printf("✅ Lista locale aggiornata - Mezzo %d: %s → %s\n",
-                        mezzoId, vecchioStato, nuovoStato);
-
-          // Se è il mezzo selezionato, aggiorna anche i LED
-          if (mezzoSelezionato == mezzoId) {
-            int batteria = vehicle["batteria"] | -1;
-
-            // Ferma il lampeggio precedente
-            lampeggioAttivo = false;
-            digitalWrite(LED_ROSSO, LOW);
-            digitalWrite(LED_GIALLO, LOW);
-            digitalWrite(LED_VERDE, LOW);
-
-            if (isElettrico) {
-              // Mezzo elettrico: aggiorna batteria se disponibile
-              if (batteria != -1) {
-                aggiornaLEDBatteria(batteria);
-                Serial.printf("🔋 Batteria attuale: %d%%\n", batteria);
-              }
-            } else {
-              // Mezzo non elettrico: lampeggio sequenziale
-              Serial.println("🚗 Mezzo non elettrico - Attivazione lampeggio sequenziale");
-              lampeggioAttivo = true;
-              ledCorrente = 0;
-              lastLampeggio = 0;
-            }
-
-            // Mostra stato aggiornato del mezzo selezionato
-            Serial.println("\n📢 MEZZO SELEZIONATO AGGIORNATO:");
-            Serial.printf("   🆔 ID: %d\n", mezzoId);
-            Serial.printf("   📍 Nuovo Stato: %s\n", nuovoStato);
-            Serial.printf("   🔋 Batteria: %d%%\n", batteria);
-            Serial.printf("   ⚡ Elettrico: %s\n", isElettrico ? "Sì" : "No");
-          }
           break;
-        }
+        } 
       }
 
       if (!aggiornato) {
         Serial.printf("⚠ Mezzo %d non trovato nella lista locale\n", mezzoId);
+        client.publish("system/request-vehicle-list", "request");
       }
     } else {
       Serial.println("⚠ Lista locale non disponibile per l'aggiornamento stato");
     }
   }
 
-  // ⚡ GESTIONE AGGIORNAMENTO BATTERIA SEPARATO
-  if (hasBatteria) {
-    int nuovaBatteria = doc["batteria"];
-    const char* timestamp = doc["timestamp"] | "N/A";
-    const char* source = doc["source"] | "sconosciuto";
-
-    Serial.printf("🔋 Aggiornamento BATTERIA mezzo %d: %d%% (fonte: %s)\n",
-                  mezzoId, nuovaBatteria, source);
-
-    // **AGGIORNA LA LISTA LOCALE** con la nuova batteria
-    if (listaRicevuta && docLista.containsKey("vehicles")) {
-      JsonArray vehicles = docLista["vehicles"];
-      bool aggiornato = false;
-
-      for (JsonObject vehicle : vehicles) {
-        if (vehicle["id"] == mezzoId) {
-          int vecchiaBatteria = vehicle["batteria"] | -1;
-          bool isElettrico = vehicle["isElettrico"] | false;
-
-          // Aggiorna la batteria del mezzo nella lista locale
-          vehicle["batteria"] = nuovaBatteria;
-          aggiornato = true;
-
-          Serial.printf("✅ Batteria aggiornata in lista locale - Mezzo %d: %d%% → %d%%\n",
-                        mezzoId, vecchiaBatteria, nuovaBatteria);
-
-          // ⚡ SE È IL MEZZO SELEZIONATO, AGGIORNA I LED
-          if (mezzoSelezionato == mezzoId) {
-            Serial.println("\n🎯 BATTERIA MEZZO SELEZIONATO AGGIORNATA:");
-            Serial.printf("   🆔 ID: %d\n", mezzoId);
-            Serial.printf("   🔋 Nuova Batteria: %d%%\n", nuovaBatteria);
-            Serial.printf("   📍 Stato: %s\n", vehicle["stato"] | "Sconosciuto");
-            Serial.printf("   ⚡ Elettrico: %s\n", isElettrico ? "Sì" : "No");
-
-            // Aggiorna i LED solo se il mezzo è elettrico
-            if (isElettrico) {
-              aggiornaLEDBatteria(nuovaBatteria);
-              Serial.println("💡 LED batteria aggiornati");
-            } else {
-              Serial.println("💡 Mezzo non elettrico - LED rimangono in lampeggio sequenziale");
-              // Mantieni il lampeggio sequenziale per mezzi non elettrici
-            }
-          }
-          break;
-        }
-      }
-
-      if (!aggiornato) {
-        Serial.printf("⚠ Mezzo %d non trovato per aggiornamento batteria\n", mezzoId);
-      }
-    } else {
-      Serial.println("⚠ Lista locale non disponibile per l'aggiornamento batteria");
-    }
-  }
-
-  // ⚡ MESSAGGIO SENZA STATO NE BATTERIA
-  if (!hasStato && !hasBatteria) {
+  if (!hasStato) {
     Serial.printf("❓ Messaggio stato senza campi validi per mezzo %d\n", mezzoId);
   }
 }
@@ -723,17 +631,8 @@ void processaBatteriaMezzo(const char* jsonMessage) {
         vehicle["batteria"] = nuovaBatteria;
         aggiornato = true;
 
-        Serial.printf("✅ Batteria aggiornata in lista locale - Mezzo %d: %d%% → %d%%\n",
-                      mezzoId, vecchiaBatteria, nuovaBatteria);
-
         // Se è il mezzo selezionato, aggiorna i LED
         if (mezzoSelezionato == mezzoId) {
-          Serial.println("\n🎯 BATTERIA MEZZO SELEZIONATO AGGIORNATA:");
-          Serial.printf("   🆔 ID: %d\n", mezzoId);
-          Serial.printf("   🔋 Nuova Batteria: %d%%\n", nuovaBatteria);
-          Serial.printf("   📍 Stato: %s\n", vehicle["stato"] | "Sconosciuto");
-          Serial.printf("   ⚡ Elettrico: %s\n", isElettrico ? "Sì" : "No");
-
           // Aggiorna i LED solo se il mezzo è elettrico
           if (isElettrico) {
             aggiornaLEDBatteria(nuovaBatteria);
@@ -743,9 +642,9 @@ void processaBatteriaMezzo(const char* jsonMessage) {
         break;
       }
     }
-
     if (!aggiornato) {
-      Serial.printf("⚠ Mezzo %d non trovato per aggiornamento batteria\n", mezzoId);
+      Serial.printf("⚠ Mezzo %d non trovato nella lista locale, richiesta lista completa...\n", mezzoId);
+      client.publish("system/request-vehicle-list", "request");
     }
   } else {
     Serial.println("⚠ Lista locale non disponibile");
