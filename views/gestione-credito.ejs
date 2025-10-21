@@ -6,8 +6,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
-<!-- Stripe.js -->
 <script src="https://js.stripe.com/v3/"></script>
+<script src="/js/stripe-payments.js"></script>
+<script src="/js/face-recognition.js"></script>
 
 <div class="container recharge-page my-5">
     <h1 class="page-title text-center mb-4">Gestione Credito</h1>
@@ -28,41 +29,15 @@
             <div class="card shadow rounded-4 p-4 h-100">
                 <h2 class="section-title">Ricarica credito</h2>
 
-                <% if (typeof stripeAmount === 'undefined' || stripeAmount === null) { %>
-                    <form action="/gestione-credito" method="POST" class="recharge-form">
-                        <div class="mb-3">
-                            <label for="amount" class="form-label">Importo (€)</label>
-                            <input type="number" name="valoredacaricare" id="amount" min="1" step="0.01" class="form-control" required>
-                        </div>
-                        <button type="submit" class="btn btn-success w-100">Procedi al pagamento</button>
-                    </form>
-                <% } else { %>
-                    <!-- Form di pagamento Stripe -->
-                    <form id="payment-form">
-                        <div class="mb-3">
-                            <label class="form-label">Importo da ricaricare</label>
-                            <div class="alert alert-info">
-                                <strong>€ <%= stripeAmount.toFixed(2) %></strong>
-                            </div>
-                        </div>
-
-                        <!-- Elementi di Stripe -->
-                        <div class="mb-3">
-                            <label for="card-element" class="form-label">Carta di credito</label>
-                            <div id="card-element" class="form-control p-3">
-                                <!-- Stripe Elements verrà inserito qui -->
-                            </div>
-                            <div id="card-errors" role="alert" class="text-danger mt-2"></div>
-                        </div>
-
-                        <button type="submit" id="submit-button" class="btn btn-success w-100">
-                            <span id="button-text">Paga € <%= stripeAmount.toFixed(2) %></span>
-                            <span id="spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
-                        </button>
-
-                        <a href="/gestione-credito" class="btn btn-outline-secondary w-100 mt-2">Annulla</a>
-                    </form>
-                <% } %>
+                <form id="rechargeForm" class="recharge-form">
+                    <div class="mb-3">
+                        <label for="amount" class="form-label">Importo (€)</label>
+                        <input type="number" name="valoredacaricare" id="amount" min="1" step="0.01" class="form-control" required value="5">
+                    </div>
+                    <button type="button" class="btn btn-success w-100" id="submitRecharge">
+                        Procedi al pagamento
+                    </button>
+                </form>
             </div>
         </div>
     </div>
@@ -96,113 +71,63 @@
     </div>
 </div>
 
-<!-- Script per gestire Stripe -->
-<% if (typeof stripeAmount !== 'undefined' && stripeAmount !== null && stripePublishableKey) { %>
-    <script>
-		const stripe = Stripe('<%= stripePublishableKey %>');
-		const elements = stripe.elements();
+<%- include('partials/stripe-payment-modal') %>
+<%- include('partials/stripe-security-modal') %>
 
-		const style = {
-			base: {
-				color: '#32325d',
-				fontFamily: '"Inter", sans-serif',
-				fontSmoothing: 'antialiased',
-				fontSize: '16px',
-				'::placeholder': {
-					color: '#aab7c4'
-				}
-			},
-			invalid: {
-				color: '#fa755a',
-				iconColor: '#fa755a'
+<script>
+	document.addEventListener('DOMContentLoaded', function() {
+		const stripeManager = initializeStripePayment('<%= stripePublishableKey %>');
+		let currentAmount = 0;
+
+		document.getElementById('stripePaymentModal').addEventListener('show.bs.modal', function() {
+			stripeManager.initializePayment(
+				currentAmount,
+				currentAmount,
+				currentAmount,
+				'Conferma la ricarica del tuo credito di € ' + currentAmount.toFixed(2)
+			);
+		});
+
+		document.getElementById('submitRecharge').addEventListener('click', function() {
+			const amountInput = document.getElementById('amount');
+			const amount = parseFloat(amountInput.value);
+
+			if (!amount || amount <= 0) {
+				alert('Inserisci un importo valido');
+				amountInput.focus();
+				return;
 			}
-		};
 
-		const card = elements.create('card', { style });
-		card.mount('#card-element');
+			if (amount > 1000) {
+				alert('L\'importo massimo per una ricarica è di €1000');
+				amountInput.focus();
+				return;
+			}
 
-		const form = document.getElementById('payment-form');
-		const submitButton = document.getElementById('submit-button');
-		const buttonText = document.getElementById('button-text');
-		const spinner = document.getElementById('spinner');
+			currentAmount = amount;
+			const paymentModal = new bootstrap.Modal(document.getElementById('stripePaymentModal'));
+			paymentModal.show();
+		});
 
-		// Gestione errori della carta
-		card.on('change', ({ error }) => {
-			const displayError = document.getElementById('card-errors');
-			if (error) {
-				displayError.textContent = error.message;
-			} else {
-				displayError.textContent = '';
+		document.getElementById('stripePaymentModal').addEventListener('hidden.bs.modal', function() {
+			const urlParams = new URLSearchParams(window.location.search);
+			if (urlParams.has('success')) {
+				window.location.href = '/gestione-credito?success=' + encodeURIComponent(urlParams.get('success'));
 			}
 		});
 
-		// Invio del form
-		form.addEventListener('submit', async (event) => {
-			event.preventDefault();
+		document.getElementById('rechargeForm').addEventListener('submit', function(e) {
+			e.preventDefault();
+			document.getElementById('submitRecharge').click();
+		});
 
-			submitButton.disabled = true;
-			buttonText.classList.add('d-none');
-			spinner.classList.remove('d-none');
-
-			try {
-				// Payment Intent
-				const response = await fetch('/create-payment-intent', {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({
-						amount: <%= stripeAmount %>
-					}),
-				});
-
-				if (!response.ok) {
-					throw new Error('Errore nella creazione del pagamento');
-				}
-
-				const { clientSecret, paymentIntentId } = await response.json();
-
-				// Conferma il pagamento
-				const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-					payment_method: {
-						card: card,
-					}
-				});
-
-				if (error) {
-					document.getElementById('card-errors').textContent = error.message;
-					submitButton.disabled = false;
-					buttonText.classList.remove('d-none');
-					spinner.classList.add('d-none');
-				} else if (paymentIntent.status === 'succeeded') {
-					// Pagamento riuscito - conferma sul server
-					const confirmResponse = await fetch('/conferma-ricarica-stripe', {
-						method: 'POST',
-						headers: {
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify({
-							amount: <%= stripeAmount %>,
-							paymentIntentId: paymentIntentId
-						}),
-					});
-
-					if (confirmResponse.ok) {
-						const result = await confirmResponse.json();
-						window.location.href = '/gestione-credito?success=' + encodeURIComponent(result.message);
-					} else {
-						throw new Error('Errore nella conferma del pagamento');
-					}
-				}
-			} catch (error) {
-				console.error('Errore:', error);
-				document.getElementById('card-errors').textContent = 'Errore durante il pagamento. Riprova.';
-				submitButton.disabled = false;
-				buttonText.classList.remove('d-none');
-				spinner.classList.add('d-none');
+		document.getElementById('amount').addEventListener('input', function() {
+			const amount = parseFloat(this.value);
+			if (amount && amount > 0 && amount <= 1000) {
+				currentAmount = amount;
 			}
 		});
-    </script>
-<% } %>
+	});
+</script>
 
 <%- include('partials/footer') %>
