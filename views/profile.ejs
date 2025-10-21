@@ -46,7 +46,7 @@
                     <div class="col-sm-8 value">
                         <% if (user.faceRegistered) { %>
                             <span class="text-success">Registrato</span>
-                            <button class="btn btn-sm btn-outline-danger ms-2" onclick="deleteFaceRegistration()">
+                            <button class="btn btn-sm btn-outline-danger ms-2 delete-face-btn">
                                 Elimina
                             </button>
                         <% } else { %>
@@ -119,8 +119,35 @@
             </div>
         </div>
     </div>
+
+    <script src="/js/profilo.js"></script>
+
+    <div class="modal fade" id="passwordVerificationModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header btn btn-sm py-2 color-nav">
+                    <h5 class="modal-title fs-6">Verifica Password</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Per eliminare la registrazione facciale, inserisci la tua password:</p>
+                    <form id="passwordVerificationForm">
+                        <div class="mb-3">
+                            <label for="password" class="form-label small">Password</label>
+                            <input type="password" class="form-control form-control-sm" id="password" name="password" required>
+                            <div id="passwordError" class="text-danger small mt-1 d-none"></div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annulla</button>
+                    <button type="button" class="btn btn-danger" onclick="verifyAndDeleteFace()">Elimina Registrazione</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </main>
 
+<script src="/js/face-recognition.js"></script>
 <script src="/js/face-registration.js"></script>
-<script src="/js/profilo.js"></script>
 <%- include('partials/footer') %>

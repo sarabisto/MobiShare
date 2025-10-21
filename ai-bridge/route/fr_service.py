@@ -62,14 +62,23 @@ async def face_recognition(image: UploadFile, username: str):
         target_encoding = encodings[0]
 
         docs = db.collection('face_encodings').where('username', '==', username).stream()
+
+        user_encodings = []
         for doc in docs:
-            stored_encoding = np.array(doc.to_dict()['encoding'], dtype=np.float64)
-            results = fr.compare_faces([stored_encoding], target_encoding, tolerance=0.6)
-            if results[0]:
-                return True
+            stored_data = doc.to_dict()
+            user_encodings.append(np.array(stored_data['encoding'], dtype=np.float64))
 
+        if not user_encodings:
+            return False
+        results = fr.compare_faces(user_encodings, target_encoding, tolerance=0.5)
+
+        print(f"User {username} has {len(user_encodings)} registered encodings")
+        print(f"Face recognition results: {results}")
+        return any(results)
+
+    except Exception as e:
+        print(f"Error in face recognition: {e}")
         return False
-
     finally:
         if 'temp_file_path' in locals() and os.path.exists(temp_file_path):
             os.unlink(temp_file_path)
@@ -85,8 +94,8 @@ async def register_face(username: str = Header(), image: UploadFile = File(...))
 
 
 @router.post("/verify")
-async def verify(image: UploadFile = File(...)) -> dict:
-    result = await face_recognition(image)
+async def verify(username: str = Header(), image: UploadFile = File(...)) -> dict:
+    result = await face_recognition(image, username)
     if result:
         return {"message": "Face recognized", "status": "success", "verified": True}
     elif result is False:

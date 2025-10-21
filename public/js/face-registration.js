@@ -17,37 +17,12 @@ class FaceRegistration {
 	
 	async capturePhoto() {
 		try {
-			const result = await this.faceRecognition.registerFace();
-			alert('Volto registrato con successo!');
+			await this.faceRecognition.registerFace();
 			location.reload();
 		} catch (error) {
 			console.error('Errore registrazione:', error);
 			alert('Errore: ' + error.message);
 			this.retryCapture();
-		}
-	}
-	
-	async deleteRegistration() {
-		if (!confirm('Sei sicuro di voler eliminare la registrazione del volto?')) {
-			return;
-		}
-		
-		try {
-			const response = await fetch('/api/face-recognition/delete', {
-				method: 'DELETE'
-			});
-			
-			const result = await response.json();
-			
-			if (response.ok) {
-				alert('Registrazione eliminata con successo!');
-				location.reload();
-			} else {
-				throw new Error(result.error || 'Errore nell\'eliminazione');
-			}
-		} catch (error) {
-			console.error('Errore eliminazione:', error);
-			alert('Errore nell\'eliminazione della registrazione: ' + error.message);
 		}
 	}
 	
@@ -82,7 +57,3 @@ document.getElementById('faceRegistrationModal').addEventListener('hidden.bs.mod
 	document.getElementById('instructions').classList.remove('d-none');
 	document.getElementById('startCamera').classList.remove('d-none');
 });
-
-function deleteFaceRegistration() {
-	faceReg.deleteRegistration();
-}

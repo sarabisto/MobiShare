@@ -2269,7 +2269,13 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 		const pythonResponse = await axios.post(
 			'http://localhost:8100/api/ai-bridge/face_recognition/verify',
 			formData,
-			{ headers: { ...formData.getHeaders() }, timeout: 30000 }
+			{
+				headers: {
+					...formData.getHeaders(),
+					username: req.user.uid
+				},
+				timeout: 30000
+			}
 		);
 		
 		res.json({
