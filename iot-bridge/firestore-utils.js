@@ -2,9 +2,6 @@ const admin = require('firebase-admin');
 
 async function updateVehicleStatus(mezzoId, status) {
 	try {
-		if (global.ignoreNextFirestoreUpdate) {
-			global.ignoreNextFirestoreUpdate();
-		}
 		
 		const mezziSnap = await admin.firestore()
 			.collection('mezzi')
@@ -77,9 +74,6 @@ async function verificaPrenotazione(userId, mezzoId) {
 
 async function updateVehicleBattery(mezzoId, batteria) {
 	try{
-		if (global.ignoreNextFirestoreUpdate) {
-			global.ignoreNextFirestoreUpdate();
-		}
 		const mezziSnap = await admin.firestore()
 			.collection('mezzi')
 			.where('id', '==', Number(mezzoId))

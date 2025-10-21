@@ -80,6 +80,7 @@ async function startMqttServer() {
 			setupFirestoreSync();
 			await syncAllLights();
 		} else {
+			setupFirestoreSync();
 			console.log('⚠️  Hue Emulator not available');
 		}
 	} catch (error) {
