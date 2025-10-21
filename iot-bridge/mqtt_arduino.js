@@ -44,7 +44,8 @@ const uint32_t TASTI_IR[] = {
   0xFFB04F,  // lettura potenziometro
   0xFF22DD,  // Non disponibile
   0xFF02FD,  // In corso
-  0xFFC23D   // Disponibile
+  0xFFC23D,  // Disponibile
+  0xFFE21D   // Cambio visualizzazione LED
 };
 
 // ======= STATI CONNESSIONE =======
@@ -54,6 +55,14 @@ enum StatoConnessione {
   STATO_PRONTO,
   STATO_SELEZIONE
 };
+
+enum VisualizzazioneLED {
+  VISUALIZZA_BATTERIA,
+  VISUALIZZA_STATO
+};
+
+VisualizzazioneLED visualizzazioneCorrente = VISUALIZZA_BATTERIA;
+bool visualizzazioneCambiata = false;
 
 StatoConnessione statoConnessione = STATO_WIFI;
 unsigned long lastStatoLED = 0;
@@ -196,12 +205,14 @@ void pubblicaBatteria() {
   doc["mezzoId"] = mezzoSelezionato;
   doc["batteria"] = batteriaCorrente;
   doc["timestamp"] = millis();
+  doc["userId"] = mqtt_user;
   doc["source"] = "arduino";
+  doc["action"] = "batteria";
 
   String jsonString;
   serializeJson(doc, jsonString);
 
-  if (client.publish("mobishare/mezzi/batteria", jsonString.c_str())) {
+  if (client.publish("mobishare/mezzi/comando", jsonString.c_str())) {
     Serial.println("✅ Batteria pubblicata con successo!");
 
     // Feedback visivo - lampeggio verde
@@ -212,8 +223,7 @@ void pubblicaBatteria() {
       delay(100);
     }
 
-    // Aggiorna i LED con la batteria pubblicata
-    //aggiornaLEDBatteria(batteriaCorrente);
+    aggiornaLEDInBaseAllaVisualizzazione();
     batteriaInAttesa = false;  // Reset dello stato
 
   } else {
@@ -225,7 +235,7 @@ void pubblicaBatteria() {
   }
 }
 
-// ======= pubblicaStato =======
+// ======= PUBBLICA STATO =======
 void pubblicaStato(String azione) {
   if (mezzoSelezionato == -1) {
     Serial.println("❌ Nessun mezzo selezionato per inviare comando");
@@ -237,6 +247,15 @@ void pubblicaStato(String azione) {
     return;
   }
 
+  String statoDisplay = "";
+  if (azione == "blocca" || azione == "Non disponibile") statoDisplay = "Non disponibile";
+  else if (azione == "sblocca" || azione == "Disponibile") statoDisplay = "Disponibile";
+  else if (azione == "in_uso") statoDisplay = "In uso";
+  else statoDisplay = azione;
+
+  // **AGGIORNA PRIMA LA LISTA LOCALE**
+  aggiornaStatoLocale(mezzoSelezionato, statoDisplay);
+
   StaticJsonDocument<128> docStato;
   docStato["mezzoId"] = mezzoSelezionato;
   docStato["action"] = azione;
@@ -247,8 +266,9 @@ void pubblicaStato(String azione) {
   serializeJson(docStato, jsonStringComando);
 
   if (client.publish("mobishare/mezzi/comando", jsonStringComando.c_str())) {
-    Serial.println("✅ Stato pubblicato (cambio rilevato)");
+    Serial.printf("✅ Stato '%s' pubblicato per mezzo %d\n", statoDisplay.c_str(), mezzoSelezionato);
 
+    // Feedback visivo
     for (int i = 0; i < 3; i++) {
       digitalWrite(LED_VERDE, HIGH);
       delay(100);
@@ -256,7 +276,38 @@ void pubblicaStato(String azione) {
       delay(100);
     }
   } else {
-    Serial.println("ℹ️ Stato non pubblicato (nessun cambio rilevato)");
+    Serial.println("❌ Errore pubblicazione stato");
+  }
+}
+
+// ======= AGGIORNA LISTA LOCALE CON NUOVO STATO =======
+void aggiornaStatoLocale(int mezzoId, const String& nuovoStato) {
+  if (listaRicevuta && docLista.containsKey("vehicles")) {
+    JsonArray vehicles = docLista["vehicles"];
+    bool aggiornato = false;
+
+    for (JsonObject vehicle : vehicles) {
+      if (vehicle["id"] == mezzoId) {
+        const char* vecchioStato = vehicle["stato"] | "Sconosciuto";
+
+        vehicle["stato"] = nuovoStato;
+        aggiornato = true;
+        
+        Serial.printf("🔄 Lista locale aggiornata - Mezzo %d: %s → %s\n", 
+                     mezzoId, vecchioStato, nuovoStato);
+
+        if (mezzoSelezionato == mezzoId) {
+          aggiornaLEDInBaseAllaVisualizzazione();
+        }
+        break;
+      }
+    }
+
+    if (!aggiornato) {
+      Serial.printf("⚠ Mezzo %d non trovato nella lista locale per aggiornamento stato\n", mezzoId);
+    }
+  } else {
+    Serial.println("⚠ Lista locale non disponibile per aggiornamento stato");
   }
 }
 
@@ -301,6 +352,42 @@ void aggiornaLEDBatteria(int batteria) {
   } else if (batteria > 75) {
     digitalWrite(LED_VERDE, HIGH);
     Serial.printf("🟢 Batteria: %d%% - LED VERDE\n", batteria);
+  }
+}
+
+// ======= AGGIORNA LED IN BASE ALLO STATO =======
+void aggiornaLEDStato(const String& stato) {
+  // Ferma il lampeggio sequenziale
+  lampeggioAttivo = false;
+  
+  // Spegni tutti i LED prima
+  digitalWrite(LED_ROSSO, LOW);
+  digitalWrite(LED_GIALLO, LOW);
+  digitalWrite(LED_VERDE, LOW);
+
+  if (stato == "Disponibile") {
+    // VERDE + GIALLO per Disponibile
+    digitalWrite(LED_VERDE, HIGH);
+    digitalWrite(LED_GIALLO, HIGH);
+    Serial.println("💚💛 LED: VERDE + GIALLO - Mezzo Disponibile");
+  } 
+  else if (stato == "In uso" || stato == "In Corso") {
+    // TUTTI I LED per In uso
+    digitalWrite(LED_ROSSO, HIGH);
+    digitalWrite(LED_GIALLO, HIGH);
+    digitalWrite(LED_VERDE, HIGH);
+    Serial.println("❤️💛💚 LED: TUTTI ACCESI - Mezzo In uso");
+  }
+  else if (stato == "Non disponibile") {
+    // GIALLO + ROSSO per Non disponibile
+    digitalWrite(LED_GIALLO, HIGH);
+    digitalWrite(LED_ROSSO, HIGH);
+    Serial.println("💛❤️ LED: GIALLO + ROSSO - Mezzo Non disponibile");
+  }
+  else {
+    Serial.printf("⚠️ Stato non riconosciuto per LED: %s\n", stato.c_str());
+    // Stato sconosciuto - lampeggio di errore
+    lampeggiaLED();
   }
 }
 
@@ -354,6 +441,29 @@ void gestisciTastoIR(uint32_t codice) {
     return;
   }
 
+  if (codice == TASTI_IR[12]){
+    Serial.println("📊 Tasto stato: Non disponibile premuto");
+    pubblicaStato("blocca");
+    return;
+  }
+
+  if (codice == TASTI_IR[13]){
+    Serial.println("📊 Tasto stato: In uso premuto");
+    pubblicaStato("in_uso");
+    return;
+  }
+
+  if (codice == TASTI_IR[14]){
+    Serial.println("📊 Tasto stato: Disponibile premuto");
+    pubblicaStato("sblocca");
+    return;
+  }
+
+  if (codice == TASTI_IR[15]){
+    Serial.println("🔀 Tasto CAMBIO VISUALIZZAZIONE premuto");
+    cambiaVisualizzazioneLED();
+    return;
+  }
 
   for (int i = 1; i < 10; i++) {  // Solo primi 7 tasti
     if (codice == TASTI_IR[i]) {
@@ -418,23 +528,7 @@ void selezionaMezzo(int indice) {
   digitalWrite(LED_GIALLO, LOW);
   digitalWrite(LED_VERDE, LOW);
 
-  // Aggiorna LED in base al tipo di mezzo
-  if (isElettrico) {
-    // Mezzo elettrico: mostra stato batteria
-    if (batteria != -1) {
-      aggiornaLEDBatteria(batteria);
-    } else {
-      // Se batteria non disponibile, lampeggia tutti i LED
-      Serial.println("⚠ Batteria non disponibile");
-      lampeggiaLED();
-    }
-  } else {
-    // Mezzo non elettrico: lampeggio sequenziale
-    lampeggioAttivo = true;
-    ledCorrente = 0;
-    lastLampeggio = 0;
-    Serial.println("🚗 Mezzo non elettrico - Attivazione lampeggio sequenziale");
-  }
+  aggiornaLEDInBaseAllaVisualizzazione();
 }
 
 // ======= CALLBACK MQTT =======
@@ -577,7 +671,7 @@ void processaStatoMezzo(const char* jsonMessage) {
           // Aggiorna lo stato del mezzo nella lista locale
           vehicle["stato"] = nuovoStato;
           aggiornato = true;
-
+          aggiornaLEDInBaseAllaVisualizzazione();
           break;
         } 
       }
@@ -633,11 +727,7 @@ void processaBatteriaMezzo(const char* jsonMessage) {
 
         // Se è il mezzo selezionato, aggiorna i LED
         if (mezzoSelezionato == mezzoId) {
-          // Aggiorna i LED solo se il mezzo è elettrico
-          if (isElettrico) {
-            aggiornaLEDBatteria(nuovaBatteria);
-            Serial.println("💡 LED batteria aggiornati");
-          }
+          aggiornaLEDInBaseAllaVisualizzazione();
         }
         break;
       }
@@ -648,6 +738,77 @@ void processaBatteriaMezzo(const char* jsonMessage) {
     }
   } else {
     Serial.println("⚠ Lista locale non disponibile");
+  }
+}
+
+// ======= CAMBIO VISUALIZZAZIONE LED =======
+void cambiaVisualizzazioneLED() {
+  if (visualizzazioneCorrente == VISUALIZZA_BATTERIA) {
+    visualizzazioneCorrente = VISUALIZZA_STATO;
+  } else {
+    visualizzazioneCorrente = VISUALIZZA_BATTERIA;
+  }
+  
+  visualizzazioneCambiata = true;
+  
+  // Feedback visivo - lampeggio di conferma
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(LED_ROSSO, HIGH);
+    digitalWrite(LED_GIALLO, HIGH);
+    digitalWrite(LED_VERDE, HIGH);
+    delay(200);
+    digitalWrite(LED_ROSSO, LOW);
+    digitalWrite(LED_GIALLO, LOW);
+    digitalWrite(LED_VERDE, LOW);
+    delay(200);
+  }
+  
+  // Aggiorna immediatamente i LED con la nuova visualizzazione
+  aggiornaLEDInBaseAllaVisualizzazione();
+}
+
+// ======= AGGIORNA LED IN BASE ALLA VISUALIZZAZIONE =======
+void aggiornaLEDInBaseAllaVisualizzazione() {
+  if (mezzoSelezionato == -1) {
+    // Nessun mezzo selezionato
+    digitalWrite(LED_ROSSO, LOW);
+    digitalWrite(LED_GIALLO, LOW);
+    digitalWrite(LED_VERDE, LOW);
+    return;
+  }
+
+  if (visualizzazioneCorrente == VISUALIZZA_BATTERIA) {
+    // Visualizzazione BATTERIA
+    if (listaRicevuta && docLista.containsKey("vehicles")) {
+      JsonArray vehicles = docLista["vehicles"];
+      for (JsonObject vehicle : vehicles) {
+        if (vehicle["id"] == mezzoSelezionato) {
+          int batteria = vehicle["batteria"] | -1;
+          bool isElettrico = vehicle["isElettrico"] | false;
+          
+          if (isElettrico && batteria != -1) {
+            aggiornaLEDBatteria(batteria);
+          } else {
+            lampeggioAttivo = true;
+            ledCorrente = 0;
+            lastLampeggio = 0;
+          }
+          break;
+        }
+      }
+    }
+  } else {
+    // Visualizzazione STATO
+    if (listaRicevuta && docLista.containsKey("vehicles")) {
+      JsonArray vehicles = docLista["vehicles"];
+      for (JsonObject vehicle : vehicles) {
+        if (vehicle["id"] == mezzoSelezionato) {
+          const char* stato = vehicle["stato"];
+          aggiornaLEDStato(stato);
+          break;
+        }
+      }
+    }
   }
 }
 
@@ -664,7 +825,7 @@ bool connectMQTT() {
     client.subscribe("mobishare/mezzi/lista_completa", 0);
     client.subscribe("mobishare/mezzi/stato", 0);
     client.subscribe("mobishare/mezzi/batteria", 0);
-    client.subscribe("mobishare/mezzi/notifiche", 0);
+    client.subscribe("mobishare/mezzi/comando", 0);
     client.subscribe("test/echo", 0);
 
     Serial.println("📥 Sottoscrizioni completate");
@@ -742,6 +903,10 @@ void setup() {
   Serial.println("   Ruota per impostare la batteria del mezzo selezionato");
   Serial.println("   Premi ST/REPT per leggere la batteria");
   Serial.println("   Premi EQ per pubblicare e aggiornare i LED");
+  Serial.println("   ◀∣ Non disponibile");
+  Serial.println("   >∣∣ In uso");
+  Serial.println("   ▶∣ Disponibile");
+  Serial.println("   Premi FUNC/STOP per cambiare visualizzazione LED");
   Serial.println("==========================================");
 
   statoConnessione = STATO_WIFI;
