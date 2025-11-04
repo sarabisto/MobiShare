@@ -43,6 +43,8 @@ class MobiShareAgent:
         - get_payment_history: recupera storico pagamenti
         - get_available_vehicles: recupera mezzi disponibili
         - analyze_patterns: analizza pattern di utilizzo
+        - check_user_status: controlla lo stato del profilo, il saldo e i pagamenti in sospeso
+        - redeem_shop_package: riscatta un pacchetto punti usando i punti fedeltà
 
         Rispondi SOLO in formato JSON valido:
         {{

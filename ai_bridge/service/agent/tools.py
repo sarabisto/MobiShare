@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 import json
 import logging
 from .agent import MobiShareAgent
+from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,128 @@ class ChatbotTools:
         except Exception as e:
             logger.error(f"Errore analisi pattern: {e}")
             return "Impossibile analizzare i pattern in questo momento."
+
+    async def check_user_status(self):
+        """Recupera lo stato completo dell'utente, incluso saldo e eventuali corse in sospeso"""
+
+        try:
+            #recupera dati utente
+            user_ref = self.db.collection('users').where('userId', '==', self.user_id).stream()
+            user_doc = await user_ref.get()
+
+            user_data = user_doc.to_dict()
+
+            query = (((self.db.collection('rides')
+                     .where('userId', '==', self.user_id))
+                     .where('status', '==', 'in_riepilogo'))
+                     .limit(1))
+            #recupera pagamenti in sospeso
+            pending_ride_query = query.stream()
+            pending_ride = None
+            if pending_ride_query:
+                pending_ride_data = pending_ride_query.to_dict()
+                pending_ride = {
+                    "id": pending_ride_data['id'],
+                    "costo": pending_ride_data['costo'],
+                    "endTime": pending_ride_data.get('endTime').isoformat() if pending_ride_data.get('endTime') else None
+                }
+
+            status_report = {
+                "user_id": self.user_id,
+                "ruolo": user_data.get('ruolo', 'utente'),
+                "stato_profilo": user_data.get('stato_profilo', 'attivo'),
+                "saldo": user_data.get('saldo', 0),
+                "punti_fedelta": user_data.get('puntiFedelta', 0),
+                "has_pending_payment": pending_ride is not None,
+                "pending_ride_details": pending_ride
+            }
+
+            return status_report
+        except Exception as e:
+            logger.error(f"Errore analisi stato utente: {e}")
+            return "impossibile analizzare lo stato completo"
+
+    async def get_shop_packages(self):
+        """Recupera i pacchetti disponibile nello shop per il riscatto punti"""
+        try:
+            query_shop = self.db.collection('shop').stream()
+
+            packages = []
+            async for doc in query_shop:
+                p_data = doc.to_dict()
+                packages.append({
+                    "package_id": doc.id,
+                    "nome_pacchetto": p_data.get('nome', f"Pacchetto {p_data.get('costo')}€"),
+                    "costo_in_punti": p_data.get('credito'),
+                    "valore_in_euro": p_data.get('costo')
+                })
+            return packages
+        except Exception as e:
+            logger.error(f"Errore analisi pacchetti dello shop: {e}")
+            return "impossibile ottenere i pacchetti dello shop"
+
+    async def redeem_shop_package(self, package_id: str):
+        """Riscatta un pacchetto fedeltà per l'utente"""
+
+        try:
+            user_ref = self.db.collection('users').document(self.user_id)
+            package_ref = self.db.collection('shop').document(package_id)
+
+            transaction = self.db.transaction()
+
+            @firestore.transactional
+            def redeem(trans, user_ref, package_ref):
+                user_doc = trans.get(user_ref)
+                package_doc = trans.get(package_ref)
+
+                if not user_doc.exists:
+                    raise Exception("Utente non trovato")
+                if not package_doc.exists:
+                    raise Exception("Pacchetto non trovato")
+
+                user_data = user_doc.to_dict()
+                package_data = package_doc.to_dict()
+
+                user_points = user_data.get('puntiFedelta', 0)
+                package_cost_points = package_data.get('credito', 0)
+                package_value_euro = package_data.get('costo', 0)
+
+                #Controllo Punti
+                if user_points < package_cost_points:
+                    raise Exception(
+                        f"Punti insufficienti. Hai {user_points} punti, ma ne servono {package_cost_points}.")
+
+                #Esegui l'aggiornamento
+                new_points = user_points - package_cost_points
+                trans.update(user_ref, {
+                    'puntiFedelta': new_points,
+                    'saldo': firestore.Increment(package_value_euro)
+                })
+
+                #Registra la transazione
+                redemption_ref = self.db.collection('redemptions').document()
+                trans.set(redemption_ref, {
+                    'userId': self.user_id,
+                    'pacchettoId': package_id,
+                    'creditoSpeso': package_cost_points,
+                    'valoreCredito': package_value_euro,
+                    'data': firestore.SERVER_TIMESTAMP
+                })
+
+                #Restituisce i nuovi valori per la risposta
+                new_saldo = user_data.get('saldo', 0) + package_value_euro
+                return {
+                    "success": True,
+                    "new_points": new_points,
+                    "new_saldo": new_saldo
+                }
+
+            result = redeem(transaction, user_ref, package_ref)
+            return result
+
+        except Exception as e:
+            logger.error(f"Errore riscatto punti per {self.user_id}: {e}")
+            return {"success": False, "error": str(e)}
 
     async def _get_llm_analysis(self, prompt: str) -> str:
         """Helper per analisi LLM"""
