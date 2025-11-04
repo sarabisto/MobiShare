@@ -16,6 +16,12 @@
                 <li class="nav-item item">
                     <a class="nav-link nav-l <%= currentPage === 'rate' ? 'active' : '' %>" href="/rate">Tariffe</a>
                 </li>
+                <li class="nav-item item">
+                    <a class="nav-link <%= currentPage === 'chatbot' ? 'active' : '' %>" href="/chatbot">
+                        <i class="fas fa-robot me-2"></i>
+                        Assistente AI
+                    </a>
+                </li>
                 <% if(user && user.ruolo === 'utente') { %>
                     <li class="nav-item item">
                         <a class="nav-link nav-l <%= currentPage === 'shop' ? 'active' : '' %>" href="/shop">Shop</a>

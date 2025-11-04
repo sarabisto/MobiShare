@@ -37,6 +37,7 @@ async def ping_services():
 # ======================
 # Startup event
 # ======================
+# In app.py, modifica la sezione startup:
 @app.on_event("startup")
 async def startup():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -52,20 +53,15 @@ async def startup():
             firebase_admin.initialize_app(cred)
 
         app.firestore_db = firestore.client()
-        from route import fr_service
+
+        from service import fr_service, agent_service
         fr_service.db = app.firestore_db
+        agent_service.db = app.firestore_db
 
         logger.info("Firebase connected successfully")
     except Exception as e:
         logger.error(f"Firebase connection failed: {e}")
         raise
-
-    # Ping servizi esterni
-    ping_results = await ping_services()
-    logger.info(f"Service status: {ping_results}")
-
-    if not ping_results.get("mobishare_server"):
-        logger.warning("Main MobiShare server is unreachable")
 
 # ======================
 # Shutdown event
@@ -81,8 +77,10 @@ async def shutdown():
 # ======================
 # Router inclusion (commented)
 # ======================
-from route import fr_service
+from service import fr_service, agent_service
+
 app.include_router(fr_service.router, prefix="/api/ai-bridge", tags=["face-recognition"])
+app.include_router(agent_service.router, prefix="/api/ai-bridge", tags=["ai-chatbot"])
 
 # ======================
 # Run app

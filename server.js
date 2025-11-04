@@ -2347,6 +2347,48 @@ app.delete('/api/face-recognition/delete', async (req, res) => {
 	}
 });
 
+app.get('/chatbot', async (req, res) => {
+	if (!req.user) return res.redirect('/login');
+	
+	res.render('chatbot', {
+		title: 'Assistente Virtuale - MobiShare',
+		currentPage: 'chatbot',
+		user: req.user
+	});
+});
+
+// API endpoint per il chatbot
+app.post('/api/chatbot/query', async (req, res) => {
+	if (!req.user) {
+		return res.status(401).json({ error: 'Utente non autenticato' });
+	}
+	
+	try {
+		const { query, conversation_id } = req.body;
+		
+		const response = await axios.post(
+			'http://localhost:8100/api/ai-bridge/chatbot/query',
+			{ query, conversation_id },
+			{
+				headers: {
+					'user-id': req.user.uid,
+					'user-role': req.user.ruolo
+				}
+			}
+		);
+		
+		res.json(response.data);
+	} catch (error) {
+		console.error('Errore chatbot:', error);
+		res.status(500).json({
+			error: 'Errore nel servizio chatbot',
+			details: error.message
+		});
+	}
+});
+
+// LOOP check
+
 setInterval(async () => {
 	try {
 		const corseInRiepilogo = await firestoreHelpers.getWhere('rides', 'status', '==', 'in_riepilogo');
