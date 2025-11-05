@@ -1,4 +1,4 @@
-# service/agent_service.py
+import logging  # service/agent_service.py
 from fastapi import APIRouter, HTTPException, Header
 from datetime import datetime
 import json
@@ -31,7 +31,11 @@ async def execute_operations(reasoning_result, tools, original_query):
     """Esegue le operazioni identificate nel reasoning step"""
     operations = []
 
-    for op in reasoning_result.get('required_operations', []):
+    for op_data in reasoning_result.get('required_operations', []):
+
+        op = op_data.get('name')
+        op_details = op_data.get('details')
+
         if op == 'get_user_rides':
             time_filter = extract_time_filter(original_query)
             rides = await tools.get_user_rides(time_filter)
@@ -48,6 +52,19 @@ async def execute_operations(reasoning_result, tools, original_query):
         elif op == 'get_available_vehicles':
             vehicles = await tools.get_available_vehicles()
             operations.append({'operation': 'get_vehicles', 'data': vehicles})
+
+        elif op == 'check_user_status':
+            status = await tools.check_user_status()
+            operations.append({'operation': 'check_user_status', 'data': status})
+
+        elif op == 'get_shop_packages':
+            packages = await tools.get_shop_packages()
+            operations.append({'operation': 'get_shop_packages', 'data': packages})
+
+        elif op == 'redeem_shop_package':
+            redeem = await tools.redeem_shop_package(details=op_details)
+            operations.append({'operation': 'redeem_shop_package', 'data': redeem})
+
 
     return operations
 

@@ -37,20 +37,27 @@ class MobiShareAgent:
         - Ruolo utente: {user_role}
         - Query: "{user_query}"
         - Dati contesto: {context}
+        
+        REGOLE DI ACCESSO BASATE SUL RUOLO:
+        - Un 'gestore' non ha accesso a informazioni inerenti a corse effettuate,saldo,punti,pagamenti,mezzi disponibili
+        - Un 'user' non può richiedere info su utenti sospesi, danni mezzi, posizionamento parcheggi e mezzi.
 
         Operazioni disponibili:
-        - get_user_rides: recupera storico corse utente
-        - get_payment_history: recupera storico pagamenti
-        - get_available_vehicles: recupera mezzi disponibili
-        - analyze_patterns: analizza pattern di utilizzo
-        - check_user_status: controlla lo stato del profilo, il saldo e i pagamenti in sospeso
-        - redeem_shop_package: riscatta un pacchetto punti usando i punti fedeltà
+        - get_user_rides: (Accesso: solo 'user') recupera storico corse utente
+        - get_payment_history: (Accesso: solo 'user') recupera storico pagamenti
+        - get_available_vehicles: (Accesso: solo 'user') recupera mezzi disponibili
+        - analyze_patterns: (Accesso: solo 'user') analizza pattern di utilizzo
+        - check_user_status: (Accesso: solo 'user') controlla lo stato del profilo, il saldo e i pagamenti in sospeso
+        - get_shop_packages: (Accesso: solo 'user') recupera tutti i pacchetti disponibili
+        - redeem_shop_package: (Accesso: solo 'user') riscatta un pacchetto punti usando i punti fedeltà. Estrai i dettagli (es. 50 punti o 5 euro) dalla query o dalla cronologia
 
         Rispondi SOLO in formato JSON valido:
         {{
             "intent": "tipo_richiesta",
             "required_data": ["lista", "dati", "necessari"],
-            "required_operations": ["lista_operazioni"],
+            "required_operations": [
+                {{"name": "nome_operazione", "details": "dettagli_opzionali_estratti"}}
+            ],
             "complexity": "bassa|media|alta",
             "needs_reasoning": true|false
         }}

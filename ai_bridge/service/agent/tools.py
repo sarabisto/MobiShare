@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 import json
 import logging
@@ -5,6 +6,7 @@ from .agent import MobiShareAgent
 from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
+
 
 class ChatbotTools:
     def __init__(self, db, user_id: str, user_role: str, agent: MobiShareAgent):
@@ -36,9 +38,13 @@ class ChatbotTools:
             for ride in rides_snapshot:
                 ride_data = ride.to_dict()
                 if 'startTime' in ride_data:
-                    ride_data['startTime'] = ride_data['startTime'].isoformat() if hasattr(ride_data['startTime'], 'isoformat') else str(ride_data['startTime'])
+                    ride_data['startTime'] = ride_data['startTime'].isoformat() if hasattr(ride_data['startTime'],
+                                                                                           'isoformat') else str(
+                        ride_data['startTime'])
                 if 'endTime' in ride_data:
-                    ride_data['endTime'] = ride_data['endTime'].isoformat() if hasattr(ride_data['endTime'], 'isoformat') else str(ride_data['endTime'])
+                    ride_data['endTime'] = ride_data['endTime'].isoformat() if hasattr(ride_data['endTime'],
+                                                                                       'isoformat') else str(
+                        ride_data['endTime'])
                 rides.append({'id': ride.id, **ride_data})
 
             return rides
@@ -54,7 +60,9 @@ class ChatbotTools:
             for payment in payments_snapshot:
                 payment_data = payment.to_dict()
                 if 'data' in payment_data:
-                    payment_data['data'] = payment_data['data'].isoformat() if hasattr(payment_data['data'], 'isoformat') else str(payment_data['data'])
+                    payment_data['data'] = payment_data['data'].isoformat() if hasattr(payment_data['data'],
+                                                                                       'isoformat') else str(
+                        payment_data['data'])
                 payments.append(payment_data)
             return payments
         except Exception as e:
@@ -108,8 +116,11 @@ class ChatbotTools:
 
         try:
             #recupera dati utente
-            user_ref = self.db.collection('users').where('userId', '==', self.user_id).stream()
-            user_doc = await user_ref.get()
+            user_ref = self.db.collection('users').document(self.user_id)
+            user_doc = user_ref.get()
+            if not user_doc.exists:
+                logger.error(f"Utente non trovato con userId: {self.user_id}")
+                return "impossibile analizzare lo stato: utente non trovato"
 
             user_data = user_doc.to_dict()
 
@@ -118,14 +129,16 @@ class ChatbotTools:
                      .where('status', '==', 'in_riepilogo'))
                      .limit(1))
             #recupera pagamenti in sospeso
-            pending_ride_query = query.stream()
+            pending_ride_snapshot = query.get()
             pending_ride = None
-            if pending_ride_query:
-                pending_ride_data = pending_ride_query.to_dict()
+            if pending_ride_snapshot:
+                pending_ride_doc = pending_ride_snapshot[0]
+                pending_ride_data = pending_ride_doc.to_dict()
                 pending_ride = {
                     "id": pending_ride_data['id'],
                     "costo": pending_ride_data['costo'],
-                    "endTime": pending_ride_data.get('endTime').isoformat() if pending_ride_data.get('endTime') else None
+                    "endTime": pending_ride_data.get('endTime').isoformat() if pending_ride_data.get(
+                        'endTime') else None
                 }
 
             status_report = {
@@ -149,58 +162,85 @@ class ChatbotTools:
             query_shop = self.db.collection('shop').stream()
 
             packages = []
-            async for doc in query_shop:
+            for doc in query_shop:
                 p_data = doc.to_dict()
                 packages.append({
                     "package_id": doc.id,
-                    "nome_pacchetto": p_data.get('nome', f"Pacchetto {p_data.get('costo')}€"),
-                    "costo_in_punti": p_data.get('credito'),
-                    "valore_in_euro": p_data.get('costo')
+                    "nome_pacchetto": p_data.get('nome', f"Riscatta {p_data.get('costo')}€ di credito"),
+                    "costo_in_punti_fedelta": p_data.get('credito'),
+                    "valore_ottenuto_in_euro": p_data.get('costo')
                 })
             return packages
         except Exception as e:
             logger.error(f"Errore analisi pacchetti dello shop: {e}")
             return "impossibile ottenere i pacchetti dello shop"
 
-    async def redeem_shop_package(self, package_id: str):
-        """Riscatta un pacchetto fedeltà per l'utente"""
+    async def redeem_shop_package(self, details: str):
+        """Riscatta un pacchetto fedeltà cercando il pacchetto in base ai dettagli (es. "50 punti" o "5 euro")."""
 
+        if not details:
+            return {"success": False, "error": "Non hai specificato quale pacchetto riscattare."}
+
+        if isinstance(details, dict):
+            details_str = details.get('text', '') or details.get('input', '') or str(details)
+        else:
+            details_str = str(details)
+
+        logger.info(f"Tentativo di riscatto con dettagli: {details_str}")
         try:
-            user_ref = self.db.collection('users').document(self.user_id)
-            package_ref = self.db.collection('shop').document(package_id)
+            match = re.search(r'\d+', details)
+            if not match:
+                return {"success": False, "error": "Non ho capito quale pacchetto intendi."}
 
+            value = int(match.group(0))
+
+            query = self.db.collection('shop')
+
+            if "punti" in details.lower():
+                query = query.where('credito', '==', value)
+            elif "euro" in details.lower() or "€" in details:
+                query = query.where('costo', '==', value)
+            else:
+                return {"success": False, "error": f"Non ho capito se intendi {value} punti o {value} euro."}
+
+            packages = query.limit(1).get()
+            if not packages:
+                return {"success": False, "error": f"Nessun pacchetto trovato corrispondente a '{details}'."}
+
+            package_doc = packages[0]
+            package_ref = package_doc.reference
+            package_id = package_doc.id
+
+            user_reference = self.db.collection('users').document(self.user_id)
             transaction = self.db.transaction()
 
             @firestore.transactional
-            def redeem(trans, user_ref, package_ref):
-                user_doc = trans.get(user_ref)
-                package_doc = trans.get(package_ref)
+            def redeem(trans, user_ref_t, package_ref_t):
+                user_doc = user_ref_t.get(transaction=transaction)
+                package_doc_t = package_ref_t.get(transaction=transaction)
 
                 if not user_doc.exists:
                     raise Exception("Utente non trovato")
-                if not package_doc.exists:
+                if not package_doc_t.exists:
                     raise Exception("Pacchetto non trovato")
 
                 user_data = user_doc.to_dict()
-                package_data = package_doc.to_dict()
+                package_data = package_doc_t.to_dict()
 
                 user_points = user_data.get('puntiFedelta', 0)
                 package_cost_points = package_data.get('credito', 0)
                 package_value_euro = package_data.get('costo', 0)
 
-                #Controllo Punti
                 if user_points < package_cost_points:
                     raise Exception(
                         f"Punti insufficienti. Hai {user_points} punti, ma ne servono {package_cost_points}.")
 
-                #Esegui l'aggiornamento
                 new_points = user_points - package_cost_points
-                trans.update(user_ref, {
+                trans.update(user_ref_t, {
                     'puntiFedelta': new_points,
                     'saldo': firestore.Increment(package_value_euro)
                 })
 
-                #Registra la transazione
                 redemption_ref = self.db.collection('redemptions').document()
                 trans.set(redemption_ref, {
                     'userId': self.user_id,
@@ -210,15 +250,15 @@ class ChatbotTools:
                     'data': firestore.SERVER_TIMESTAMP
                 })
 
-                #Restituisce i nuovi valori per la risposta
                 new_saldo = user_data.get('saldo', 0) + package_value_euro
                 return {
                     "success": True,
-                    "new_points": new_points,
-                    "new_saldo": new_saldo
+                    "nuovo_saldo_punti": new_points,
+                    "nuovo_saldo_euro": new_saldo,
+                    "nome_pacchetto_riscattato": package_data.get('nome', f"Pacchetto da {package_cost_points} punti")
                 }
 
-            result = redeem(transaction, user_ref, package_ref)
+            result = redeem(transaction, user_reference, package_ref)
             return result
 
         except Exception as e:
