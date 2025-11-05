@@ -1,20 +1,19 @@
 import logging  # service/agent_service.py
 from fastapi import APIRouter, HTTPException, Header
 from datetime import datetime
-import json
 from pydantic import BaseModel
-from typing import Optional # <--- Import corretto per Python 3.9
-
-# Cambia questi import:
+from typing import Optional
 from .agent.agent import MobiShareAgent
 from .agent.tools import ChatbotTools
 
 router = APIRouter(tags=["AI Chatbot"], prefix="/chatbot")
 db = None
 
+USER_MEMORY = {}
+
 class ChatQuery(BaseModel):
     query: str
-    conversation_id: Optional[str] = None # Correzione per Python 3.9
+    conversation_id: Optional[str] = None
 
 def extract_time_filter(query: str) -> str:
     """Estrae il filtro temporale dalla query dell'utente"""
@@ -79,7 +78,8 @@ async def handle_chatbot_query(
             raise HTTPException(status_code=500, detail="Database non inizializzato")
 
         query = request_body.query
-        agent = MobiShareAgent()
+        user_memory = USER_MEMORY.get(user_id, [])
+        agent = MobiShareAgent(user_memory=user_memory)
         tools = ChatbotTools(db, user_id, user_role, agent)
 
         reasoning_result = agent.reason_about_query(
@@ -97,10 +97,14 @@ async def handle_chatbot_query(
             user_role
         )
 
+        agent.update_memory(query, final_response)
+        USER_MEMORY[user_id] = agent.get_memory()
+
         return {
             "response": final_response,
             "reasoning_steps": reasoning_result,
-            "data_used": results
+            "data_used": results,
+            "memory_used": USER_MEMORY[user_id]
         }
 
     except Exception as e:

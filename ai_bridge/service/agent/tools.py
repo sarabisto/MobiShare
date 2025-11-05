@@ -7,7 +7,6 @@ from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
 
-
 class ChatbotTools:
     def __init__(self, db, user_id: str, user_role: str, agent: MobiShareAgent):
         self.db = db
