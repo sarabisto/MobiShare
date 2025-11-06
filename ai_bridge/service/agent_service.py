@@ -26,7 +26,11 @@ async def handle_chatbot_query(
             raise HTTPException(status_code=500, detail="Database non inizializzato")
 
         query = request_body.query
-        agent = get_mobishare_agent()
+        conversation_id = request_body.conversation_id
+        agent = get_mobishare_agent(db=db)
+        if conversation_id:
+            agent.session_id = conversation_id
+
         contextual_tools = ChatbotTools(db, user_id, user_role)
         agent.tools = [contextual_tools]
         response = await run_in_threadpool(agent.run, query)
@@ -34,7 +38,8 @@ async def handle_chatbot_query(
         return {
             "response": response.content,
             "reasoning_steps": getattr(response, 'reasoning', []),
-            "data_used": getattr(response, 'tool_calls', [])
+            "data_used": getattr(response, 'tool_calls', []),
+            "conversation_id": agent.session_id,
         }
 
     except Exception as e:
