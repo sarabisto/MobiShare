@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException, Header
+'''from fastapi import APIRouter, UploadFile, File, HTTPException, Header
 import face_recognition as fr
 import numpy as np
 import os
@@ -102,3 +102,4 @@ async def verify(username: str = Header(), image: UploadFile = File(...)) -> dic
         return {"message": "Face not recognized", "status": "success", "verified": False}
     else:
         raise HTTPException(status_code=400, detail="Please ensure the image contains exactly one face.")
+'''

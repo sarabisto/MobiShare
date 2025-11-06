@@ -79,7 +79,7 @@ async def shutdown():
 # ======================
 from service import fr_service, agent_service
 
-app.include_router(fr_service.router, prefix="/api/ai-bridge", tags=["face-recognition"])
+#app.include_router(fr_service.router, prefix="/api/ai-bridge", tags=["face-recognition"])
 app.include_router(agent_service.router, prefix="/api/ai-bridge", tags=["ai-chatbot"])
 
 # ======================
