@@ -37,18 +37,47 @@ class MobiShareAgent:
         - Ruolo utente: {user_role}
         - Query: "{user_query}"
         - Dati contesto: {context}
+        
+        REGOLE DI ACCESSO BASATE SUL RUOLO:
+        - Un 'gestore' non ha accesso a informazioni inerenti a corse effettuate,saldo,punti,pagamenti,mezzi disponibili
+        - Un 'user' non può richiedere info su utenti sospesi, danni mezzi, posizionamento parcheggi e mezzi.
 
         Operazioni disponibili:
-        - get_user_rides: recupera storico corse utente
-        - get_payment_history: recupera storico pagamenti
-        - get_available_vehicles: recupera mezzi disponibili
-        - analyze_patterns: analizza pattern di utilizzo
+        - get_user_rides: (Accesso: solo 'user') recupera storico corse utente
+        - get_payment_history: (Accesso: solo 'user') recupera storico pagamenti
+        - get_available_vehicles: (Accesso: solo 'user') recupera mezzi disponibili
+        - analyze_patterns: (Accesso: solo 'user') analizza pattern di utilizzo
+        - check_user_status: (Accesso: solo 'user') controlla lo stato del profilo, il saldo e i pagamenti in sospeso
+        - get_shop_packages: (Accesso: solo 'user') recupera tutti i pacchetti disponibili
+        - redeem_shop_package: (Accesso: solo 'user') riscatta un pacchetto punti usando i punti fedeltà. Estrai i dettagli (es. 50 punti o 5 euro) dalla query o dalla cronologia
+        
+        - get_suspended_users: (Accesso: solo 'gestore') Recupera l'elenco di tutti gli utenti sospesi.
+        - find_users_by_details: (Accesso: solo 'gestore') Cerca utenti per email o nome.
+          'details' DEVE essere un DIZIONARIO
+          Esempio: "cerca Sara Bistoncini" -> {{"name": "find_users_by_details", "details": {{"nome": "Sara Bistoncini"}}}}
+          Esempio: "cerca sara@test.it" -> {{"name": "find_users_by_details", "details": {{"email": "sara@test.it"}}}}
+          
+        - unblock_user: (Accesso: solo 'gestore') Sblocca un utente usando il suo ID.
+          'details' DEVE essere una stringa (l'ID).
+          Esempio: "sblocca xyz-123" -> {{"name": "unblock_user", "details": "xyz-123"}}
+          
+        - find_and_unblock_user: (Accesso: solo 'gestore') Cerca e sblocca un utente tramite ricerca con nome o email
+          Utilizza la funzione unblock user per eseguire lo sblocco tramite ID
+          'details' DEVE essere un DIZIONARIO.
+          Esempio 1: "sblocca Sara Bistoncini" -> {{"name": "find_and_unblock_user", "details": {{"nome": "Sara Bistoncini"}}}}
+          Esempio 2: "sblocca sara@test.it" -> {{"name": "find_and_unblock_user", "details": {{"email": "sara@test.it"}}}}
+          Esempio 3 (Nome parziale): "sblocca Sara" -> {{"name": "find_and_unblock_user", "details": {{"nome": "Sara"}}}}
+          
+        - get_damages: (Accesso: solo 'gestore') Recupera l'elenco di tutti i danni segnalati dagli utenti nei vari mezzi
+        - analyze_vehicle_positioning: (Accesso: solo 'gestore') Analizza i dati globali delle corse per suggerire dove posizionare i mezzi (es. "dove c'è più domanda?", "suggerisci posizionamento mezzi").
 
         Rispondi SOLO in formato JSON valido:
         {{
             "intent": "tipo_richiesta",
             "required_data": ["lista", "dati", "necessari"],
-            "required_operations": ["lista_operazioni"],
+            "required_operations": [
+                {{"name": "nome_operazione", "details": "dettagli_opzionali_estratti"}}
+            ],
             "complexity": "bassa|media|alta",
             "needs_reasoning": true|false
         }}

@@ -29,5 +29,11 @@
     font-size: 20px;
     color: #333;
 }
+.icona-ia{
 
+    height: 50px;
+    width: 50px;
+    background-size: cover;
+    background-color:  #DAE6C4 !important;
+}
 

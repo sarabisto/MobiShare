@@ -23,6 +23,9 @@
 .message.user-message {
     justify-content: flex-end;
 }
+.message.ai-message {
+    color: black;
+}
 
 .message.user-message .message-content {
     background-color: #007bff;
@@ -156,4 +159,7 @@
         font-size: 0.7rem;
         padding: 0.25rem 0.5rem;
     }
+}
+.bg-verde {
+    background-color: #DAE6C4 !important;
 }
