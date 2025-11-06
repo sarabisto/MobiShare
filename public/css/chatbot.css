@@ -28,7 +28,7 @@
 }
 
 .message.user-message .message-content {
-    background-color: #007bff;
+    background-color: #6da97b;
     color: white;
     border-radius: 1rem 1rem 0 1rem;
 }
@@ -48,12 +48,6 @@
     justify-content: center;
     margin: 0 0.5rem;
     flex-shrink: 0;
-}
-
-.user-message .message-avatar {
-    background-color: #007bff;
-    color: white;
-    order: 2;
 }
 
 .ai-message .message-avatar {

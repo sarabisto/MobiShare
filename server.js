@@ -2205,7 +2205,7 @@ app.post('/api/face-recognition/register', async (req, res) => {
 		});
 		
 		const pythonResponse = await axios.post(
-			'http://localhost:8100/api/ai-bridge/face_recognition/register',
+			'http://localhost:7777/api/ai-bridge/face_recognition/register',
 			formData,
 			{
 				headers: {
@@ -2266,7 +2266,7 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 		});
 		
 		const pythonResponse = await axios.post(
-			'http://localhost:8100/api/ai-bridge/face_recognition/verify',
+			'http://localhost:7777/api/ai-bridge/face_recognition/verify',
 			formData,
 			{
 				headers: {
@@ -2366,7 +2366,7 @@ app.post('/api/chatbot/query', async (req, res) => {
 		const { query, conversation_id } = req.body;
 		
 		const response = await axios.post(
-			'http://localhost:8100/api/ai-bridge/chatbot/query',
+			'http://localhost:7777/api/ai-bridge/chatbot/query',
 			{ query, conversation_id },
 			{
 				headers: {
@@ -2387,7 +2387,7 @@ app.post('/api/chatbot/query', async (req, res) => {
 
 app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, res) => {
     try {
-        const response = await axios.get('http://localhost:8100/api/ai-bridge/ml-predictions/park_suggestions');
+        const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/park_suggestions');
         res.json(response.data);
     } catch (error) {
         console.error('Errore recupero predizioni:', error);
@@ -2398,7 +2398,7 @@ app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, re
 app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) => {
 	try {
 		const response = await axios.post(
-			'http://localhost:8100/api/ai-bridge/ml-predictions/train',
+			'http://localhost:7777/api/ai-bridge/ml-predictions/train',
 			{},
 			{ headers: { 'Content-Type': 'application/json' } }
 		);
