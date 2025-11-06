@@ -16,13 +16,13 @@ function randomRide(i) {
 	];
 	
 	const now = new Date();
-	const statoPossibili = ['completata', 'completata_automatica', 'annullata'];
+	const statoPossibili = ['completata', 'completata_automatica'];
 	
 	const parcheggioPartenza = parcheggiPossibili[i % parcheggiPossibili.length];
 	const mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 	
 	const day = new Date(now.getTime() - Math.random() * 30 * 24 * 60 * 60 * 1000);
-	day.setHours(8 + Math.floor(Math.random() * 10)); // ore tra 8 e 18
+	day.setHours(randomHour());
 	const startTime = new Date(day);
 	
 	const durataMinuti = Math.floor(Math.random() * 45) + 5;
@@ -48,9 +48,14 @@ function randomRide(i) {
 	};
 }
 
-
+function randomHour() {
+	const r = Math.random();
+	if (r < 0.5) return 8 + Math.floor(Math.random() * 6); // 8–13 mattina (50%)
+	if (r < 0.85) return 14 + Math.floor(Math.random() * 5); // 14–18 pomeriggio (35%)
+	return 19 + Math.floor(Math.random() * 5); // 19–23 sera (15%)
+}
 async function popolaDb() {
-	const numRides = 300; // <-- quante corse creare
+	const numRides = 85;
 	console.log(`Creazione di ${numRides} corse d'esempio...`);
 	
 	const batch = db.batch();

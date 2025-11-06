@@ -16,32 +16,40 @@ function randomRide(i) {
 	];
 	
 	const now = new Date();
-	const statoPossibili = ['completata', 'completata_automatica', 'annullata'];
+	const statoPossibili = ['completata', 'completata_automatica'];
 	let parcheggioPartenza, mezzo, startTime;
 	
 	if (i < 30) {
-		//  Caso Domanda ALTISSIMA nel parcheggio 1
+		//  domanda alta nel parcheggio 1
 		parcheggioPartenza = 1;
-		mezzo = mezziDisponibili[0]; // Monopattino Elettrico
+		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 		const day = new Date(now.getTime() - Math.random() * 3 * 24 * 60 * 60 * 1000); // ultimi 3 giorni
 		day.setHours(8 + Math.floor(Math.random() * 2)); // picco mattina
 		startTime = new Date(day);
 	} else if (i < 45) {
-		//  Caso Domanda quasi nulla nel parcheggio 4
+		// dmanda quasi nulla nel parcheggio 4
 		parcheggioPartenza = 4;
-		mezzo = mezziDisponibili[2]; // Bicicletta classica
+		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 		const day = new Date(now.getTime() - Math.random() * 10 * 24 * 60 * 60 * 1000);
 		day.setHours(14 + Math.floor(Math.random() * 3));
 		startTime = new Date(day);
 	} else if (i < 55) {
-		// Caso Weekend intenso nel parcheggio 3
+		// domanda alta nel parcheggio 3
 		parcheggioPartenza = 3;
-		mezzo = mezziDisponibili[1]; // Bicicletta Elettrica
+		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 		const weekend = new Date();
 		weekend.setDate(weekend.getDate() - (weekend.getDay() - 6)); // sabato
 		weekend.setHours(17 + Math.floor(Math.random() * 3));
 		startTime = new Date(weekend);
-	} else {
+	} else if (i < 70) {
+		// sera intensa nel parcheggio 2
+		parcheggioPartenza = 2;
+		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
+		const evening = new Date();
+		evening.setHours(19 + Math.floor(Math.random() * 3)); // tra 19 e 21
+		startTime = new Date(evening);
+	}
+	else {
 		parcheggioPartenza = parcheggiPossibili[Math.floor(Math.random() * parcheggiPossibili.length)];
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 		const day = new Date(now.getTime() - Math.random() * 30 * 24 * 60 * 60 * 1000);
@@ -70,7 +78,7 @@ function randomRide(i) {
 }
 
 async function popolaDb() {
-	const numRides = 60; // <-- quante corse creare
+	const numRides = 90; //
 	console.log(`Creazione di ${numRides} corse d'esempio...`);
 	
 	const batch = db.batch();

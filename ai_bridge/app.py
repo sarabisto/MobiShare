@@ -24,6 +24,10 @@ async def ping_services():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ping_result = await ping_services()
+    if not ping_result.get("mobishare_server"):
+        raise RuntimeError("MobiShare non raggiungibile, avvio annullato.")
+
     base_dir = os.path.dirname(os.path.abspath(__file__))
     cred_path = os.path.join(base_dir, "..", "serviceAccountKey.json")
 
