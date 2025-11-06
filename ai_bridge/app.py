@@ -7,6 +7,8 @@ import firebase_admin
 from firebase_admin import credentials, firestore
 from service import fr_service, agent_service, rf_service
 from contextlib import asynccontextmanager
+from agno.os import AgentOS
+from service.agent.agent import get_mobishare_agent
 
 load_dotenv()
 logger = logging.getLogger("uvicorn.error")
@@ -30,7 +32,6 @@ async def lifespan(app: FastAPI):
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     cred_path = os.path.join(base_dir, "..", "serviceAccountKey.json")
-
     if not os.path.exists(cred_path):
         raise FileNotFoundError("Firebase credential file not found")
 
@@ -39,39 +40,47 @@ async def lifespan(app: FastAPI):
             cred = credentials.Certificate(cred_path)
             firebase_admin.initialize_app(cred, {'storageBucket': 'mobishare-c60c9.firebasestorage.app'})
 
-        app.firestore_db = firestore.client()
+        db = firestore.client()
+        app.firestore_db = db
+        rf_service.db = db
+        fr_service.db = db
+        agent_service.db = db
+        agent_instance = get_mobishare_agent(db=db)
 
-        from service import fr_service, agent_service, rf_service
-        rf_service.db = app.firestore_db
-        fr_service.db = app.firestore_db
-        agent_service.db = app.firestore_db
+        agent_os = AgentOS(
+            description="AgnoAI services for MobiShare core",
+            agents=[agent_instance],
+            base_app=app
+        )
+        app.agent_os = agent_os
+        logger.info("Firebase e AgentOS inizializzati correttamente")
 
-        logger.info("Firebase connected")
     except Exception as e:
-        logger.error(f"Firebase connection failed: {e}")
+        logger.error(f"Errore inizializzazione Firebase o AgentOS: {e}")
         raise
 
     yield
-    ##terminazione
-    logger.info("FastApi shutting down...")
+
+    logger.info("FastAPI shutting down...")
     try:
-        firebase_admin.delete_app(firebase_admin.get_app())
-    except Exception:
-        pass
+        if firebase_admin._apps:
+            firebase_admin.delete_app(firebase_admin.get_app())
+            logger.info("Sessione firebase terminata.")
+    except Exception as e:
+        logger.warning(f"Errore nella chiusura Firebase: {e}")
 
 
-app = FastAPI(
+app: FastAPI = FastAPI(
     title="MobiShare AI",
     summary="AI services for MobiShare core",
     version="1.0.0",
     lifespan=lifespan
 )
 
-# Router
 app.include_router(fr_service.router, prefix="/api/ai-bridge", tags=["face-recognition"])
 app.include_router(agent_service.router, prefix="/api/ai-bridge", tags=["ai-chatbot"])
 app.include_router(rf_service.router, prefix="/api/ai-bridge", tags=["ml-predictions"])
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8100)
+    uvicorn.run("app:app", host="0.0.0.0", port=7777, reload=True)
