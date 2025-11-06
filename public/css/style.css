@@ -10,3 +10,11 @@ html, body {
     background-size: cover;
     overflow-x: hidden;
 }
+
+.mobishareColorPrimary{
+    background-color: #6da97b;
+}
+
+.mobishareTextPrimary{
+    color: #6da97b;
+}

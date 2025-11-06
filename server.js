@@ -9,7 +9,6 @@ const axios = require('axios')
 const FormData = require('form-data');
 const fileUpload = require('express-fileupload');
 
-
 const {
 	loginUser,
 	registerUser,
@@ -2376,7 +2375,6 @@ app.post('/api/chatbot/query', async (req, res) => {
 				}
 			}
 		);
-		
 		res.json(response.data);
 	} catch (error) {
 		console.error('Errore chatbot:', error);
@@ -2387,8 +2385,31 @@ app.post('/api/chatbot/query', async (req, res) => {
 	}
 });
 
-// LOOP check
+app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, res) => {
+    try {
+        const response = await axios.get('http://localhost:8100/api/ai-bridge/ml-predictions/park_suggestions');
+        res.json(response.data);
+    } catch (error) {
+        console.error('Errore recupero predizioni:', error);
+        res.status(500).json({ error: 'Errore nel recupero delle predizioni' });
+    }
+});
 
+app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) => {
+	try {
+		const response = await axios.post(
+			'http://localhost:8100/api/ai-bridge/ml-predictions/train',
+			{},
+			{ headers: { 'Content-Type': 'application/json' } }
+		);
+		res.json(response.data);
+	} catch (error) {
+		console.error('Errore addestramento modello:', error);
+		res.status(500).json({ error: "Errore nell'addestramento del modello" });
+	}
+});
+
+// LOOP check
 setInterval(async () => {
 	try {
 		const corseInRiepilogo = await firestoreHelpers.getWhere('rides', 'status', '==', 'in_riepilogo');

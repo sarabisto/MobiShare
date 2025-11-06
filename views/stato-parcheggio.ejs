@@ -9,21 +9,38 @@
 <main class="container mt-5 mb-5 flex-grow-1">
     <h1 class="page-title text-center mb-4">Stato del Parcheggio</h1>
 
-    <!-- Mostra messaggio di errore -->
-    <% if (error) { %>
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <%= error %>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
-        </div>
-    <% } %>
-    <!-- Mostra messaggio di successo -->
-    <% if (success) { %>
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <%= success %>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
-        </div>
-    <% } %>
+    <%- include('partials/error-box') %>
 
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow rounded-4 p-4">
+                <div id="ml-error" class="alert alert-danger" style="display: none;">
+                    <strong>Errore:</strong> <span id="ml-error-text"></span>
+                </div>
+
+                <h3 class="text-center mb-4">Suggerimenti Distribuzione</h3>
+                <div class="text-center mb-3">
+                    <p>Analizza le corse per ottenere suggerimenti su come ottimizzare la distribuzione dei mezzi</p>
+                    <button class="btn btn-success px-4" onclick="addestraModello()">Aggiorna Modello</button>
+                    <button class="btn btn-success" onclick="caricaSuggerimenti()">Mostra Suggerimenti</button>
+                </div>
+
+                <div class="card-body">
+                    <div id="ml-loading" class="text-center py-3" style="display: none;">
+                        <div class="spinner-border mobishareTextPrimary" role="status">
+                            <span class="visually-hidden">Caricamento...</span>
+                        </div>
+                        <p class="mt-2">Analizzando i dati per ottimizzare la distribuzione...</p>
+                    </div>
+
+                    <div id="ml-suggestions">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <hr>
     <!-- Pulsanti azione -->
     <div class="d-flex justify-content-end gap-3 mb-3">
         <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalSpostaMezzo">Sposta Mezzo</button>
@@ -31,7 +48,6 @@
         <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalAggiungiParcheggio">Aggiungi Parcheggio</button>
     </div>
 
-    <!-- Tabella parcheggi -->
     <div class="card shadow rounded-4 p-4">
         <div class="table-responsive">
             <table class="table table-hover table-bordered align-middle">
@@ -320,3 +336,163 @@
 <div id="parcheggi-data" data-parcheggi='<%= JSON.stringify(parcheggi) %>' hidden></div>
 <script src="/js/stato-parcheggio.js"></script>
 <%- include('partials/footer') %>
+
+<script>
+	async function caricaSuggerimenti() {
+        const loadingEl = document.getElementById('ml-loading');
+        const errorEl = document.getElementById('ml-error');
+        const suggestionsEl = document.getElementById('ml-suggestions');
+
+        loadingEl.style.display = 'block';
+        errorEl.style.display = 'none';
+        suggestionsEl.innerHTML = '';
+
+        try {
+            const response = await fetch('/api/predizioni/distribuzione-ottimale');
+            const data = await response.json();
+            console.log('Suggerimenti API:', data);
+
+            if (!response.ok) {
+                throw new Error(data.error || 'Errore nel caricamento dei suggerimenti');
+            }
+
+            loadingEl.style.display = 'none';
+
+            if (data.suggestions && data.suggestions.length > 0) {
+                mostraSuggerimenti(data);
+            }
+        } catch (error) {
+            loadingEl.style.display = 'none';
+            errorEl.style.display = 'block';
+            document.getElementById('ml-error-text').textContent = error.message;
+            console.error('Errore caricamento suggerimenti:', error);
+        }
+    }
+
+	function mostraSuggerimenti(data) {
+		const suggestionsEl = document.getElementById('ml-suggestions');
+		const suggestions = data.suggestions || [];
+
+		// Grafici sempre visibili se presenti
+		let plotHtml = '';
+		if (data.plots) {
+			plotHtml = `
+				<div class="row text-center mb-4">
+					<div class="col-md-4 mb-3">
+						<img src="${data.plots.line}" alt="Line Plot" class="img-fluid rounded shadow">
+					</div>
+					<div class="col-md-4 mb-3">
+						<img src="${data.plots.bar}" alt="Bar Plot" class="img-fluid rounded shadow">
+					</div>
+					<div class="col-md-4 mb-3">
+						<img src="${data.plots.heatmap}" alt="Heatmap Plot" class="img-fluid rounded shadow">
+					</div>
+				</div>
+			`;
+		}
+
+		let suggestionsHtml = '';
+		if (suggestions.length === 0) {
+			suggestionsHtml = `<p class="text-center text-muted">Nessun suggerimento da mostrare. I dati sono già bilanciati!</p>`;
+		} else {
+			const fasceOrarie = [
+				{ nome: 'Mattina', inizio: 7, fine: 14 },
+				{ nome: 'Pomeriggio', inizio: 14, fine: 19 },
+				{ nome: 'Sera/Notte', inizio: 19, fine: 31 } // 24+7 ( ora < 7)
+			];
+			const suggestionsByFascia = fasceOrarie.map(fascia => {
+				const items = suggestions.filter(s => {
+					const hour = new Date(s.timestamp).getHours();
+					if (fascia.nome === 'Sera/Notte') return hour >= 19 || hour < 7;
+					return hour >= fascia.inizio && hour < fascia.fine;
+				});
+				const grouped = {};
+				items.forEach(s => {
+					if (!grouped[s.parking_name]) grouped[s.parking_name] = [];
+					grouped[s.parking_name].push(s);
+				});
+				return {
+					nome: fascia.nome,
+					items: Object.entries(grouped).map(([parking_name, arr]) => {
+						const current_vehicles = arr[arr.length - 1].current_vehicles;
+						const recommended_capacity = Math.max(...arr.map(a => a.recommended_capacity));
+						const vehicles_diff = recommended_capacity - current_vehicles;
+						const action = vehicles_diff > 0 ? 'ADD' : (vehicles_diff < 0 ? 'REMOVE' : 'OK');
+						const action_text = vehicles_diff === 0
+							? 'Distribuzione ottimale'
+							: `${action === 'ADD' ? 'Aumentare' : 'Ridurre'} a ${recommended_capacity} mezzi (${vehicles_diff > 0 ? '+' : ''}${vehicles_diff})`;
+						return { parking_name, current_vehicles, recommended_capacity, vehicles_diff, action, action_text };
+					})
+				};
+			});
+			suggestionsByFascia.forEach(fascia => {
+				if (!fascia.items.length) return;
+				suggestionsHtml += `
+					<h5 class="mt-4">${fascia.nome}</h5>
+					<div class="table-responsive">
+						<table class="table table-hover align-middle">
+							<thead class="table-light">
+								<tr>
+									<th>Parcheggio</th>
+									<th>Veicoli attuali</th>
+									<th>Capacità raccomandata</th>
+									<th>Variazione</th>
+									<th>Azione suggerita</th>
+								</tr>
+							</thead>
+							<tbody>
+								${fascia.items.map(s => `
+									<tr>
+										<td><strong>${s.parking_name}</strong></td>
+										<td>${s.current_vehicles}</td>
+										<td>${s.recommended_capacity}</td>
+										<td class="fw-bold ${s.action === 'ADD' ? 'text-success' : (s.action === 'REMOVE' ? 'text-danger' : '')}">
+											${s.vehicles_diff > 0 ? '+' : ''}${s.vehicles_diff}
+										</td>
+										<td>
+											<span class="badge btn text-dark ${s.action === 'ADD' ? 'btn-success' : (s.action === 'REMOVE' ? 'bg-warning' : 'bg-secondary')}">
+												${s.action_text}
+											</span>
+										</td>
+									</tr>
+								`).join('')}
+							</tbody>
+						</table>
+					</div>
+				`;
+			});
+		}
+		suggestionsEl.innerHTML = plotHtml + suggestionsHtml + `
+			<div class="mt-3 text-center">
+				<small class="text-muted">
+					Suggerimenti generati il ${new Date(data.generated_at).toLocaleString('it-IT')}
+				</small>
+			</div>
+		`;
+	}
+
+	async function addestraModello() {
+		const button = event.target;
+		const originalText = button.innerHTML;
+
+		try {
+			button.innerHTML = 'Addestramento in corso...';
+			button.disabled = true;
+
+			const response = await fetch('/api/predizioni/addestra-modello', { method: 'POST' });
+			const data = await response.json();
+
+			if (!response.ok) {
+				throw new Error(data.error || 'Errore nell\'addestramento');
+			}
+			caricaSuggerimenti();
+
+		} catch (error) {
+			console.error('Errore addestramento:', error);
+			alert('Errore nell\'addestramento del modello: ' + error.message);
+		} finally {
+			button.innerHTML = originalText;
+			button.disabled = false;
+		}
+	}
+</script>

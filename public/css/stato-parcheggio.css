@@ -21,13 +21,16 @@ main {
     overflow: hidden;
 }
 
-.btn-success {
-    background-color: #6da97b;
-    border: none;
-    font-family: 'Inter', sans-serif;
+.btn{
     padding: 0.4rem 1rem;
     border-radius: 10px;
+    border: none;
+    font-family: 'Inter', sans-serif;
     transition: background-color 0.3s ease;
+}
+
+.btn-success {
+    background-color: #6da97b;
 }
 
 .btn-success:hover {
