@@ -6,31 +6,23 @@ admin.initializeApp({
 });
 
 const db = admin.firestore();
+const parcheggiDisponibili = [1, 2, 3, 4];
+const mezziDisponibili = [
+	{ tipo: 'Monopattino Elettrico', elettrico: true },
+	{ tipo: 'Bicicletta Elettrica', elettrico: true },
+	{ tipo: 'Bicicletta', elettrico: false }
+];
+const stati = ['completata', 'completata_automatica'];
 
-function randomRide(i) {
-	const parcheggiPossibili = [1, 2, 3, 4];
-	const mezziDisponibili = [
-		{tipo: 'Monopattino Elettrico', elettrico: true},
-		{tipo: 'Bicicletta Elettrica', elettrico: true},
-		{tipo: 'Bicicletta', elettrico: false}
-	];
-	
-	const now = new Date();
-	const statoPossibili = ['completata', 'completata_automatica'];
-	
-	const parcheggioPartenza = parcheggiPossibili[i % parcheggiPossibili.length];
-	const mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-	
-	const day = new Date(now.getTime() - Math.random() * 30 * 24 * 60 * 60 * 1000);
-	day.setHours(randomHour());
-	const startTime = new Date(day);
+function randomRide() {
+	const { startTime, parcheggioPartenza } = randomDateTimeAndParking();
 	
 	const durataMinuti = Math.floor(Math.random() * 45) + 5;
 	const endTime = new Date(startTime.getTime() + durataMinuti * 60 * 1000);
-	const status = statoPossibili[Math.floor(Math.random() * statoPossibili.length)];
+	const status = stati[Math.floor(Math.random() * stati.length)];
 	const costo = parseFloat((Math.random() * 6 + 0.5).toFixed(2));
-	
-	const parcheggioArrivo = parcheggiPossibili[Math.floor(Math.random() * parcheggiPossibili.length)];
+	const parcheggioArrivo = parcheggiDisponibili[Math.floor(Math.random() * parcheggiDisponibili.length)];
+	const mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
 	
 	return {
 		userId: `user_${Math.ceil(Math.random() * 10)}`,
@@ -48,14 +40,62 @@ function randomRide(i) {
 	};
 }
 
-function randomHour() {
+function randomDateTimeAndParking() {
+	const now = new Date();
+	const dayOffset = Math.floor(Math.random() * 21);
+	const day = new Date(now);
+	day.setDate(now.getDate() - dayOffset);
+	
 	const r = Math.random();
-	if (r < 0.5) return 8 + Math.floor(Math.random() * 6); // 8–13 mattina (50%)
-	if (r < 0.85) return 14 + Math.floor(Math.random() * 5); // 14–18 pomeriggio (35%)
-	return 19 + Math.floor(Math.random() * 5); // 19–23 sera (15%)
+	let hour;
+	let hourWeight;
+	let parcheggioPartenza;
+	
+	if (r < 0.35) { // 35% Mattina (7-12)
+		hour = 7 + Math.floor(Math.random() * 6); // 7–12
+		hourWeight = 'Mattina';
+	} else if (r < 0.65) { // 30% Pomeriggio (12-18)
+		hour = 12 + Math.floor(Math.random() * 6); // 12–17
+		hourWeight = 'Pomeriggio';
+	} else if (r < 0.90) { // 25% Sera (18-23)
+		hour = 18 + Math.floor(Math.random() * 6); // 18–23
+		hourWeight = 'Sera';
+	} else { // 10% Notte (0-6)
+		hour = Math.floor(Math.random() * 6); // 0–5
+		hourWeight = 'Notte';
+	}
+	
+	const p = Math.random();
+	
+	if (hourWeight === 'Mattina' || hourWeight === 'Pomeriggio') {
+		// Parcheggi vicini ad uffici/stazioni (ID 1 e 2) più popolari
+		if (p < 0.45) parcheggioPartenza = 1; // Asia (Alto Mattina)
+		else if (p < 0.85) parcheggioPartenza = 2; // Giulia (Alto Pomeriggio)
+		else if (p < 0.95) parcheggioPartenza = 3; // Magenta
+		else parcheggioPartenza = 4; // Matteo
+	} else if (hourWeight === 'Sera') {
+		// Parcheggi più popolari
+		if (p < 0.5) parcheggioPartenza = 3; // Magenta (Molto Alto Sera)
+		else if (p < 0.75) parcheggioPartenza = 4; // Matteo
+		else if (p < 0.9) parcheggioPartenza = 2; // Giulia
+		else parcheggioPartenza = 1; // Asia
+	} else { // Notte
+		// Domanda distribuita ma bassa in generale
+		if (p < 0.35) parcheggioPartenza = 3;
+		else if (p < 0.65) parcheggioPartenza = 4;
+		else if (p < 0.85) parcheggioPartenza = 1;
+		else parcheggioPartenza = 2;
+	}
+	
+	day.setHours(hour);
+	day.setMinutes(Math.floor(Math.random() * 60));
+	day.setSeconds(Math.floor(Math.random() * 60));
+	
+	return { startTime: day, parcheggioPartenza };
 }
+
 async function popolaDb() {
-	const numRides = 85;
+	const numRides = 1000;
 	console.log(`Creazione di ${numRides} corse d'esempio...`);
 	
 	const batch = db.batch();

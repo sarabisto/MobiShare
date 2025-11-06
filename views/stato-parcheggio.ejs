@@ -396,21 +396,28 @@
 			suggestionsHtml = `<p class="text-center text-muted">Nessun suggerimento da mostrare. I dati sono già bilanciati!</p>`;
 		} else {
 			const fasceOrarie = [
-				{ nome: 'Mattina', inizio: 7, fine: 14 },
-				{ nome: 'Pomeriggio', inizio: 14, fine: 19 },
-				{ nome: 'Sera/Notte', inizio: 19, fine: 31 } // 24+7 ( ora < 7)
+				{ nome: 'Notte', inizio: 21, fine: 5 },
+				{ nome: 'Mattina', inizio: 5, fine: 12 },
+				{ nome: 'Pomeriggio', inizio: 12, fine: 18 },
+				{ nome: 'Sera', inizio: 18, fine: 21 }
 			];
 			const suggestionsByFascia = fasceOrarie.map(fascia => {
 				const items = suggestions.filter(s => {
 					const hour = new Date(s.timestamp).getHours();
-					if (fascia.nome === 'Sera/Notte') return hour >= 19 || hour < 7;
-					return hour >= fascia.inizio && hour < fascia.fine;
+
+					if (fascia.nome === 'Notte') {
+						return (hour >= fascia.inizio || hour < fascia.fine);
+					} else {
+						return hour >= fascia.inizio && hour < fascia.fine;
+					}
 				});
+
 				const grouped = {};
 				items.forEach(s => {
 					if (!grouped[s.parking_name]) grouped[s.parking_name] = [];
 					grouped[s.parking_name].push(s);
 				});
+
 				return {
 					nome: fascia.nome,
 					items: Object.entries(grouped).map(([parking_name, arr]) => {

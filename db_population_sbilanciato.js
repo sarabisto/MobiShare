@@ -8,57 +8,65 @@ admin.initializeApp({
 const db = admin.firestore();
 
 function randomRide(i) {
-	const parcheggiPossibili = [1, 2, 3, 4];
+	const parcheggiDisponibili = [1, 2, 3, 4];
 	const mezziDisponibili = [
-		{tipo: 'Monopattino Elettrico', elettrico: true},
-		{tipo: 'Bicicletta Elettrica', elettrico: true},
-		{tipo: 'Bicicletta', elettrico: false}
+		{ tipo: 'Monopattino Elettrico', elettrico: true },
+		{ tipo: 'Bicicletta Elettrica', elettrico: true },
+		{ tipo: 'Bicicletta', elettrico: false }
 	];
-	
+	const statiPossibili = ['completata', 'completata_automatica'];
 	const now = new Date();
-	const statoPossibili = ['completata', 'completata_automatica'];
+	const threeWeeksAgo = new Date(now.getTime() - 21 * 24 * 60 * 60 * 1000);
+	
 	let parcheggioPartenza, mezzo, startTime;
 	
-	if (i < 30) {
-		//  domanda alta nel parcheggio 1
+	if (i < 25) {
+		//domanda alta nel parcheggio 1 (mattina)
 		parcheggioPartenza = 1;
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-		const day = new Date(now.getTime() - Math.random() * 3 * 24 * 60 * 60 * 1000); // ultimi 3 giorni
-		day.setHours(8 + Math.floor(Math.random() * 2)); // picco mattina
-		startTime = new Date(day);
-	} else if (i < 45) {
-		// dmanda quasi nulla nel parcheggio 4
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(7 + Math.floor(Math.random() * 3)); // 7–10
+	} else if (i < 35) {
+		//domanda quasi nulla nel parcheggio 4 (pomeriggio)
 		parcheggioPartenza = 4;
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-		const day = new Date(now.getTime() - Math.random() * 10 * 24 * 60 * 60 * 1000);
-		day.setHours(14 + Math.floor(Math.random() * 3));
-		startTime = new Date(day);
-	} else if (i < 55) {
-		// domanda alta nel parcheggio 3
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(13 + Math.floor(Math.random() * 4)); // 13–17
+	} else if (i < 45) {
+		//domanda alta nel parcheggio 3 (weekend pomeriggio-sera)
 		parcheggioPartenza = 3;
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-		const weekend = new Date();
-		weekend.setDate(weekend.getDate() - (weekend.getDay() - 6)); // sabato
-		weekend.setHours(17 + Math.floor(Math.random() * 3));
-		startTime = new Date(weekend);
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(17 + Math.floor(Math.random() * 4)); // 17–21
 	} else if (i < 70) {
-		// sera intensa nel parcheggio 2
+		// Sera intensa nel parcheggio 2
 		parcheggioPartenza = 2;
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-		const evening = new Date();
-		evening.setHours(19 + Math.floor(Math.random() * 3)); // tra 19 e 21
-		startTime = new Date(evening);
-	}
-	else {
-		parcheggioPartenza = parcheggiPossibili[Math.floor(Math.random() * parcheggiPossibili.length)];
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(19 + Math.floor(Math.random() * 3)); // 19–22
+	} else if (i < 85) {
+		// Corse notturne occasionali
+		parcheggioPartenza = parcheggiDisponibili[Math.floor(Math.random() * parcheggiDisponibili.length)];
 		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
-		const day = new Date(now.getTime() - Math.random() * 30 * 24 * 60 * 60 * 1000);
-		startTime = new Date(day);
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(Math.floor(Math.random() * 5)); // 0–4
+	} else {
+		// Corse casuali
+		parcheggioPartenza = parcheggiDisponibili[Math.floor(Math.random() * parcheggiDisponibili.length)];
+		mezzo = mezziDisponibili[Math.floor(Math.random() * mezziDisponibili.length)];
+		const dayTime = threeWeeksAgo.getTime() + Math.random() * (now.getTime() - threeWeeksAgo.getTime());
+		startTime = new Date(dayTime);
+		startTime.setHours(Math.floor(Math.random() * 24)); // 0–23
 	}
 	
 	const durataMinuti = Math.floor(Math.random() * 45) + 5;
 	const endTime = new Date(startTime.getTime() + durataMinuti * 60 * 1000);
-	const status = statoPossibili[Math.floor(Math.random() * statoPossibili.length)];
+	const status = statiPossibili[Math.floor(Math.random() * statiPossibili.length)];
 	const costo = parseFloat((Math.random() * 6 + 0.5).toFixed(2));
 	
 	return {
@@ -67,7 +75,7 @@ function randomRide(i) {
 		mezzoTipo: mezzo.tipo,
 		mezzoElettrico: mezzo.elettrico,
 		parcheggioPartenza,
-		parcheggioArrivo: parcheggiPossibili[Math.floor(Math.random() * parcheggiPossibili.length)],
+		parcheggioArrivo: parcheggiDisponibili[Math.floor(Math.random() * parcheggiDisponibili.length)],
 		startTime,
 		endTime,
 		durataMinuti,
@@ -78,7 +86,7 @@ function randomRide(i) {
 }
 
 async function popolaDb() {
-	const numRides = 90; //
+	const numRides = 1000;
 	console.log(`Creazione di ${numRides} corse d'esempio...`);
 	
 	const batch = db.batch();

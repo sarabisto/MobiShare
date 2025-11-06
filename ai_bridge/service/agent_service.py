@@ -1,11 +1,9 @@
 # service/agent_service.py
 from fastapi import APIRouter, HTTPException, Header
 from datetime import datetime
-import json
 from pydantic import BaseModel
-from typing import Optional # <--- Import corretto per Python 3.9
+from typing import Optional
 
-# Cambia questi import:
 from .agent.agent import MobiShareAgent
 from .agent.tools import ChatbotTools
 
