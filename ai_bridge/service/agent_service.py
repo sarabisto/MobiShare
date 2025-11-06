@@ -11,9 +11,11 @@ from .agent.agent import get_mobishare_agent
 router = APIRouter(tags=["AI Chatbot"], prefix="/chatbot")
 db = None
 
+
 class ChatQuery(BaseModel):
     query: str
     conversation_id: Optional[str] = None
+
 
 @router.post("/query")
 async def handle_chatbot_query(
@@ -25,21 +27,63 @@ async def handle_chatbot_query(
         if db is None:
             raise HTTPException(status_code=500, detail="Database non inizializzato")
 
-        query = request_body.query
         conversation_id = request_body.conversation_id
-        agent = get_mobishare_agent(db=db)
-        if conversation_id:
-            agent.session_id = conversation_id
 
+        if not conversation_id:
+            existing_sessions = db.collection("agent_sessions").where("user_id", "==", user_id).limit(1).get()
+            for doc in existing_sessions:
+                conversation_id = doc.id
+                break
+
+        if not conversation_id:
+            conversation_id = f"mobishare_{user_id}_{user_role}"
+
+        stable_agent_id = f"mobishare_agent_{user_id}"
+
+        agent = get_mobishare_agent(
+            db=db,
+            user_role=user_role,
+            user_id=user_id
+        )
+
+        agent.session_id = conversation_id
+        agent.agent_id = stable_agent_id
         contextual_tools = ChatbotTools(db, user_id, user_role)
         agent.tools = [contextual_tools]
-        response = await run_in_threadpool(agent.run, query)
+        response = await run_in_threadpool(agent.run, request_body.query)
+
+        session_data = {
+            "user_id": user_id,
+            "user_role": user_role,
+            "last_message": request_body.query,
+            "agent_id": stable_agent_id
+        }
+
+        session_ref = db.collection("agent_sessions").document(conversation_id)
+        session_doc = session_ref.get()
+
+        if session_doc.exists:
+            existing_data = session_doc.to_dict()
+            conversation_history = existing_data.get("conversation_history", [])
+        else:
+            conversation_history = []
+
+        conversation_history.append({
+            "query": request_body.query,
+            "response": response.content,
+        })
+
+        if len(conversation_history) > 10:
+            conversation_history = conversation_history[-10:]
+
+        session_data["conversation_history"] = conversation_history
+        session_ref.set(session_data, merge=True)
 
         return {
             "response": response.content,
             "reasoning_steps": getattr(response, 'reasoning', []),
             "data_used": getattr(response, 'tool_calls', []),
-            "conversation_id": agent.session_id,
+            "conversation_id": conversation_id,
         }
 
     except Exception as e:

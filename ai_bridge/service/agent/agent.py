@@ -9,18 +9,15 @@ gemini_llm = Gemini(
     api_key=os.getenv('GEMINI_API_KEY')
 )
 
-def get_mobishare_agent(db=None):
+def get_mobishare_agent(db=None, user_role=None, user_id=None):
     from .tools import ChatbotTools
 
-    firestore_memory = None
-    if db is not None:
-        if db is not None:
-            firestore_memory = FirestoreDb(
-                db_client=db,
-                project_id=os.getenv('FIREBASE_PROJECT_ID'),
-                session_collection="agent_sessions",
-                memory_collection="agent_memory"
-            )
+    firestore_memory = FirestoreDb(
+        db_client=db,
+        project_id=os.getenv('FIREBASE_PROJECT_ID'),
+        session_collection="agent_sessions",
+        memory_collection="agent_memory"
+    )
 
     MobiShareAgentTemplate = Agent(
         model=gemini_llm,
@@ -32,10 +29,15 @@ def get_mobishare_agent(db=None):
         - Un 'gestore' ha accesso a tutte le informazioni di tutti gli utenti e della piattaforma
         - Un 'user' non può richiedere informazioni su altri utenti, gestire mezzi e parcheggi
         
+        Ruolo corrente: {user_role}
+
         Sei autorizzato a usare i tool forniti per rispondere.
         """,
         tools=[ChatbotTools],
         enable_agentic_memory=True,
+        add_memories_to_context=True,
+        add_history_to_context=True,
+        user_id=user_id,
         db=firestore_memory,
         markdown=True,
     )

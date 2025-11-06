@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI):
 
     try:
         if not firebase_admin._apps:
+            os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_path
             cred = credentials.Certificate(cred_path)
             firebase_admin.initialize_app(cred, {'storageBucket': 'mobishare-c60c9.firebasestorage.app'})
 

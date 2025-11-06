@@ -85,16 +85,20 @@
                             <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mostrami le mie corse recenti')">
                                 Corse recenti
                             </button>
-
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Qual è il mio saldo attuale?')">
-                                Mio saldo
+                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quanti punti mobilità ho? come posso guadagnarli?')">
+                                Punti mobilità
                             </button>
-
                             <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Analizza le mie abitudini di viaggio')">
                                 Analisi utilizzo
                             </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mezzi disponibili vicino a me')">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quali mezzi può fornire mobishare?')">
                                 Mezzi disponibili
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Come posso ricaricare il mio account?')">
+                                Ricarica account
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mi hanno sospeso l\'account, cosa posso fare?')">
+                                Account sospeso
                             </button>
                         </div>
                     </div>
@@ -105,7 +109,7 @@
 </div>
 
 <script>
-	let currentConversationId = null;
+    let currentConversationId = localStorage.getItem('mobishare_conversation_id') || null;
 
 	function insertSuggestion(text) {
 		document.getElementById('userInput').value = text;
@@ -234,9 +238,9 @@
 			addAIMessage(data.response, data.data_used);
 
 			if (data.conversation_id) {
-				currentConversationId = data.conversation_id;
-			}
-
+                currentConversationId = data.conversation_id;
+                localStorage.setItem('mobishare_conversation_id', currentConversationId);
+            }
 
 		} catch (error) {
 			console.error('Errore:', error);
@@ -260,6 +264,7 @@
 		}
 		currentConversationId = null;
 		scrollToBottom();
+		localStorage.removeItem('mobishare_conversation_id'); // reset
 	}
 
 	document.addEventListener('DOMContentLoaded', function () {
