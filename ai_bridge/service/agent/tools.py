@@ -2,18 +2,17 @@ import re
 from datetime import datetime, timedelta
 import json
 import logging
-from .agent import MobiShareAgent
 from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
 
 
 class ChatbotTools:
-    def __init__(self, db, user_id: str, user_role: str, agent: MobiShareAgent):
+    def __init__(self, db, user_id: str, user_role: str):
+        super().__init__()
         self.db = db
         self.user_id = user_id
         self.user_role = user_role
-        self.agent = agent
 
     async def get_user_rides(self, time_filter=None):
         """Recupera le corse dell'utente con filtri temporali"""
@@ -507,11 +506,6 @@ class ChatbotTools:
                         "error": "Errore database: è necessario un indice per questa query. Contatta l'amministratore per creare un indice sulla collezione 'rides' per il campo 'startTime'."}
             return {"success": False, "error": f"Impossibile completare l'analisi: {e}"}
 
-    async def _get_llm_analysis(self, prompt: str) -> str:
-        """Helper per analisi LLM"""
-        try:
-            response = self.agent.model.generate_content(prompt)
-            return response.text
-        except Exception as e:
-            logger.error(f"Errore analisi LLM: {e}")
-            return "Analisi non disponibile"
+    async def _get_llm_analysis(self, prompt: str, llm):
+        response = llm.generate_content(prompt)
+        return response.text
