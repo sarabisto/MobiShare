@@ -9,39 +9,18 @@ from .agent_config import AGENT_IDENTITY, REASONING_SYSTEM_PROMPT, RESPONSE_SYST
 
 logger = logging.getLogger(__name__)
 
+
 class MobiShareAgent:
-    def __init__(self, user_memory=None):
+    def __init__(self):
         api_key = os.getenv('GEMINI_API_KEY')
         if not api_key:
             raise ValueError("GEMINI_API_KEY non trovata nelle variabili d'ambiente")
 
         self.genai = genai
         self.genai.configure(api_key=api_key)
+        # Assicurati di usare il modello corretto
         self.model = self.genai.GenerativeModel('gemini-2.5-flash')
-        self.conversation_history = user_memory if user_memory else []
-
-    def get_memory(self):
-        """Restituisce la memoria corrente"""
-        return self.conversation_history[-10:]  # solo ultime 10 interazioni
-
-    def update_memory(self, user_query, ai_response):
-        """Aggiorna la memoria con l’ultima interazione"""
-        self.conversation_history.append({
-            "user": user_query,
-            "assistant": ai_response,
-            "timestamp": datetime.now().isoformat()
-        })
-        # Mantieni solo le ultime 10 interazioni
-        self.conversation_history = self.conversation_history[-10:]
-
-    def _memory_context(self) -> str:
-        """Crea un contesto testuale dalla memoria"""
-        if not self.conversation_history:
-            return "Nessuna conversazione precedente."
-        memory_text = "\n".join(
-            [f"Utente: {m['user']}\nAssistente: {m['assistant']}" for m in self.conversation_history]
-        )
-        return f"--- Memoria conversazione ---\n{memory_text}\n--- Fine memoria ---"
+        self.conversation_history = []
 
     def reason_about_query(self, user_query: str, user_role: str, context: dict) -> dict:
         """
@@ -63,8 +42,6 @@ class MobiShareAgent:
         - Un 'gestore' non ha accesso a informazioni inerenti a corse effettuate,saldo,punti,pagamenti,mezzi disponibili
         - Un 'user' non può richiedere info su utenti sospesi, danni mezzi, posizionamento parcheggi e mezzi.
 
-        {self._memory_context()}
-
         Operazioni disponibili:
         - get_user_rides: (Accesso: solo 'user') recupera storico corse utente
         - get_payment_history: (Accesso: solo 'user') recupera storico pagamenti
@@ -73,6 +50,26 @@ class MobiShareAgent:
         - check_user_status: (Accesso: solo 'user') controlla lo stato del profilo, il saldo e i pagamenti in sospeso
         - get_shop_packages: (Accesso: solo 'user') recupera tutti i pacchetti disponibili
         - redeem_shop_package: (Accesso: solo 'user') riscatta un pacchetto punti usando i punti fedeltà. Estrai i dettagli (es. 50 punti o 5 euro) dalla query o dalla cronologia
+        
+        - get_suspended_users: (Accesso: solo 'gestore') Recupera l'elenco di tutti gli utenti sospesi.
+        - find_users_by_details: (Accesso: solo 'gestore') Cerca utenti per email o nome.
+          'details' DEVE essere un DIZIONARIO
+          Esempio: "cerca Sara Bistoncini" -> {{"name": "find_users_by_details", "details": {{"nome": "Sara Bistoncini"}}}}
+          Esempio: "cerca sara@test.it" -> {{"name": "find_users_by_details", "details": {{"email": "sara@test.it"}}}}
+          
+        - unblock_user: (Accesso: solo 'gestore') Sblocca un utente usando il suo ID.
+          'details' DEVE essere una stringa (l'ID).
+          Esempio: "sblocca xyz-123" -> {{"name": "unblock_user", "details": "xyz-123"}}
+          
+        - find_and_unblock_user: (Accesso: solo 'gestore') Cerca e sblocca un utente tramite ricerca con nome o email
+          Utilizza la funzione unblock user per eseguire lo sblocco tramite ID
+          'details' DEVE essere un DIZIONARIO.
+          Esempio 1: "sblocca Sara Bistoncini" -> {{"name": "find_and_unblock_user", "details": {{"nome": "Sara Bistoncini"}}}}
+          Esempio 2: "sblocca sara@test.it" -> {{"name": "find_and_unblock_user", "details": {{"email": "sara@test.it"}}}}
+          Esempio 3 (Nome parziale): "sblocca Sara" -> {{"name": "find_and_unblock_user", "details": {{"nome": "Sara"}}}}
+          
+        - get_damages: (Accesso: solo 'gestore') Recupera l'elenco di tutti i danni segnalati dagli utenti nei vari mezzi
+        - analyze_vehicle_positioning: (Accesso: solo 'gestore') Analizza i dati globali delle corse per suggerire dove posizionare i mezzi (es. "dove c'è più domanda?", "suggerisci posizionamento mezzi").
 
         Rispondi SOLO in formato JSON valido:
         {{
@@ -88,6 +85,7 @@ class MobiShareAgent:
 
         try:
             response = self.model.generate_content(reasoning_prompt)
+            # Correzione del parsing JSON per gestire blocchi di codice Markdown
             raw_text = response.text.strip()
             if raw_text.startswith('```json'):
                 raw_text = raw_text.replace('```json', '').strip()
@@ -95,8 +93,20 @@ class MobiShareAgent:
                 raw_text = raw_text.replace('```', '').strip()
 
             return json.loads(raw_text)
+
+        except json.JSONDecodeError as e:
+            logger.error(f"Errore nel parsing JSON: {e} - Risposta AI grezza: {response.text.strip()}")
+            # Fallback per errori di parsing
+            return {
+                "intent": "assistenza",
+                "required_data": [],
+                "required_operations": [],
+                "complexity": "bassa",
+                "needs_reasoning": False
+            }
         except Exception as e:
-            logger.error(f"Errore nel reasoning: {e}")
+            logger.error(f"Errore nel reasoning generale: {e}")
+            # Fallback in caso di errori API (es. 429 Quota Exceeded)
             return {
                 "intent": "assistenza",
                 "required_data": [],
@@ -105,7 +115,14 @@ class MobiShareAgent:
                 "needs_reasoning": False
             }
 
-    async def generate_contextual_response(self, user_query: str, reasoning_result: dict, operation_results: list, user_role: str) -> str:
+    async def generate_contextual_response(self, user_query: str, reasoning_result: dict, operation_results: list,
+                                           user_role: str) -> str:
+        """
+        Genera la risposta finale utilizzando il contesto completo (incluso il reasoning).
+        Utilizza le costanti AGENT_IDENTITY e RESPONSE_SYSTEM_PROMPT.
+        """
+
+        # 1. Creare l'oggetto contesto completo
         context = {
             "original_query": user_query,
             "user_role": user_role,
@@ -114,24 +131,24 @@ class MobiShareAgent:
             "timestamp": datetime.now().isoformat()
         }
 
-        memory_context = self._memory_context()
+        # 2. Serializzare l'oggetto contesto per l'LLM
         context_string = json.dumps(context, default=str, ensure_ascii=False)
 
+        # 3. Costruire il prompt finale
         response_prompt = f"""
         {AGENT_IDENTITY}
 
         {RESPONSE_SYSTEM_PROMPT}
 
-        {memory_context}
+        Ecco il contesto completo (query, ruoli, risultati del ragionamento e dati del database) che devi utilizzare:
 
         --- CONTESTO COMPLETO ---
         {context_string}
         --- FINE CONTESTO COMPLETO ---
 
-        Istruzioni:
-        - Rispondi in modo coerente con la conversazione precedente.
-        - Se mancano dati, chiedi gentilmente chiarimenti all’utente.
-        - Sii conciso ma naturale.
+        Istruzioni aggiuntive:
+        - Sii conciso ma completo, utilizzando in modo specifico i dati trovati in 'database_results' per rispondere alla 'original_query'.
+        - Se 'database_results' è vuoto o contiene risultati insufficienti, scusati e suggerisci i prossimi passi.
 
         Risposta:
         """
