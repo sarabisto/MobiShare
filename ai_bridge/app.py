@@ -53,6 +53,8 @@ async def lifespan(app: FastAPI):
             base_app=app
         )
         app.agent_os = agent_os
+        agent_os.get_app()
+
         logger.info("Firebase e AgentOS inizializzati correttamente")
 
     except Exception as e:
