@@ -34,7 +34,8 @@ MEMORIA E CONTESTO:
 """
 
 # PROMPT PER IL REASONING
-
+# Questo prompt viene utilizzato internamente dall'agente per "ragionare"
+# su come rispondere alla richiesta dell'utente prima di generare la risposta finale.
 REASONING_SYSTEM_PROMPT = """
 Analizza la seguente richiesta dell'utente e determina le azioni da intraprendere.
 Puoi utilizzare id_user e db
@@ -48,7 +49,8 @@ Determina:
 """
 
 # PROMPT PER LA RISPOSTA
-
+# Questo prompt guida l'agente nella formattazione e nel tono
+# della risposta finale da mostrare all'utente.
 RESPONSE_SYSTEM_PROMPT = """
 Rispondi in modo utile e naturale all'utente in **italiano**.
 Usa i dati forniti dal database per supportare la risposta.

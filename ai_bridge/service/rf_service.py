@@ -1,8 +1,13 @@
 # rf_service.py
+
 from fastapi import APIRouter, HTTPException
 from .ML.rf_predictor import DistribuzioneOttimale
 import logging
-
+"""
+Questo modulo definisce gli endpoint API FastAPI per interagire
+con il modello di Machine Learning (Random Forest) per le previsioni
+della domanda di parcheggio.
+"""
 router = APIRouter(tags=["ML Predictions"], prefix="/ml-predictions")
 
 db = None
@@ -11,6 +16,11 @@ predictor = None
 
 @router.on_event("startup")
 async def startup_event():
+    """
+    Evento di avvio di FastAPI.
+    Inizializza l'oggetto DistribuzioneOttimale (il predittore)
+    e carica il modello ML pre-addestrato.
+    """
     global predictor
     if db:
         predictor = DistribuzioneOttimale(db)
@@ -19,7 +29,11 @@ async def startup_event():
 
 @router.post("/train")
 async def train_model():
-    """Addestra il modello Random Forest con dati reali"""
+    """
+    Endpoint API per avviare l'addestramento (o ri-addestramento)
+    del modello Random Forest con i dati più recenti da Firestore.
+    Genera anche nuovi plot delle previsioni dopo l'addestramento.
+    """
     global predictor
     try:
         if not predictor:
@@ -39,7 +53,13 @@ async def train_model():
 
 @router.get("/park_suggestions")
 async def get_optimization_suggestions():
-    """Fornisce suggerimenti per la distribuzione ottimale dei mezzi."""
+    """
+    Endpoint API per ottenere suggerimenti di ottimizzazione della flotta.
+
+    Restituisce un'analisi della domanda prevista per le prossime 'hours_ahead'
+    e suggerisce azioni (es. "sposta 3 mezzi") per bilanciare la domanda
+    e l'offerta nei vari parcheggi.
+    """
     if not predictor:
         raise HTTPException(status_code=500, detail="Predictor non inizializzato")
 

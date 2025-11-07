@@ -1,3 +1,10 @@
+# fr_recognizer.py
+"""
+Questo modulo contiene la logica per il Riconoscimento Facciale.
+
+Utilizza `face_recognition` per estrarre gli encoding e `cv2` (OpenCV)
+per la manipolazione delle immagini (data augmentation).
+"""
 import face_recognition as fr
 import numpy as np
 import cv2
@@ -9,11 +16,28 @@ import logging
 logger = logging.getLogger(__name__)
 
 class FaceRecognizer:
+    """
+    Gestisce il salvataggio e la verifica degli encoding facciali
+    interagendo con Firestore.
+    """
     def __init__(self, db):
+        """
+        Inizializza il riconoscitore.
+        Args:
+            db: Istanza del client Firestore.
+        """
         self.db = db
 
     async def save_encoding(self, username: str, image):
-        """Crea e salva più encoding per lo stesso volto (data augmentation)"""
+        """
+        Crea e salva più encoding per un singolo volto (data augmentation)
+        per rendere il riconoscimento più robusto.
+        Args:
+            username (str): ID dell'utente a cui associare gli encoding.
+            image (UploadFile): L'immagine del volto fornita dall'utente.
+        Returns:
+            bool: True se almeno un encoding è stato salvato, False altrimenti.
+        """
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as temp_file:
                 img_content = await image.read()
@@ -58,7 +82,18 @@ class FaceRecognizer:
 
 
     async def verify_face(self, username: str, image):
-        """Verifica se il volto corrisponde a quello salvato"""
+        """
+        Verifica se il volto nell'immagine corrisponde agli encoding
+        salvati per un dato username.
+        Args:
+            username (str): L'ID utente da verificare.
+            image (UploadFile): L'immagine del volto da confrontare.
+        Returns:
+            bool or None:
+                - True se il volto corrisponde.
+                - False se il volto non corrisponde o l'utente non ha encoding.
+                - None se l'immagine fornita non contiene esattamente un volto.
+        """
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as temp_file:
                 img_content = await image.read()
@@ -93,7 +128,14 @@ class FaceRecognizer:
 
 
     def _augment_image(self, image):
-        """Applica flip, rotazioni e scala di grigi per migliorare il training"""
+        """
+        Applica semplici trasformazioni (data augmentation) a un'immagine
+        per creare più campioni di training per il riconoscimento facciale.
+        Args:
+            image (numpy.ndarray): L'immagine letta da OpenCV (BGR).
+        Returns:
+            list: Una lista di immagini inclusa l'originale.
+        """
         augmented = [image]
 
         #Mirror orizzontale (per eventuali ftocamera che fanno il mirror)

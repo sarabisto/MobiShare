@@ -1,3 +1,12 @@
+# tools.py
+"""
+Questo file definisce il Toolkit
+che l'agente AI può utilizzare per interagire con il database Firestore.
+
+Ogni metodo in `ChatbotTools` è una funzione che l'AI può decidere
+di chiamare per recuperare dati o eseguire azioni (es. riscattare punti,
+sbloccare un utente) per conto dell'utente o del gestore.
+"""
 import re
 from datetime import datetime, timedelta
 import json
@@ -10,11 +19,25 @@ logger = logging.getLogger(__name__)
 
 
 class ChatbotTools(Toolkit):
+    """
+    Toolkit di strumenti a disposizione dell'agente AI.
+    L'accesso agli strumenti è contestuale all'utente (user_id, user_role)
+    che interagisce con l'agente.
+    """
     def __init__(self, db, user_id: str, user_role: str):
+        """
+        Inizializza il toolkit.
+        Args:
+            db: L'istanza del client Firestore.
+            user_id (str): L'ID dell'utente che sta chattando.
+            user_role (str): Il ruolo dell'utente (es. 'user', 'gestore').
+        """
         super().__init__()
         self.db = db
         self.user_id = user_id
         self.user_role = user_role
+
+        # Registra tutti i metodi come strumenti disponibili per l'agente
         self.register(self.get_user_rides)
         self.register(self.get_payment_history)
         self.register(self.get_available_vehicles)
@@ -30,7 +53,18 @@ class ChatbotTools(Toolkit):
         self.register(self.find_users_by_details)
 
     def get_user_rides(self, time_filter=None):
-        """Recupera le corse dell'utente con filtri temporali"""
+        """
+        Recupera le corse dell'utente con filtri temporali
+        Args:
+            time_filter (str, optional): Filtro temporale.
+                Valori possibili: 'last_week', 'last_month', 'today'.
+        Returns:
+            list: Una lista di dizionari, ognuno rappresentante una corsa.
+        """
+
+        if self.user_role != "utente":
+            return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
+
         try:
             query = self.db.collection('rides').where('userId', '==', self.user_id)
 
@@ -67,7 +101,16 @@ class ChatbotTools(Toolkit):
             return []
 
     def get_payment_history(self):
-        """Recupera lo storico pagamenti"""
+        """
+        Recupera lo storico dei pagamenti (ricariche)
+        dell'utente corrente.
+        Returns:
+            list: Lista di dizionari rappresentanti i pagamenti.
+        """
+
+        if self.user_role != "utente":
+            return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
+
         try:
             payments_snapshot = self.db.collection('ricariche').where('userId', '==', self.user_id).stream()
             payments = []
@@ -84,7 +127,13 @@ class ChatbotTools(Toolkit):
             return []
 
     def get_available_vehicles(self, parking_id=None):
-        """Recupera mezzi disponibili"""
+        """
+        Recupera i mezzi disponibili ('Disponibile')
+        Args:
+            parking_id (str, optional): ID del parcheggio in cui cercare.
+        Returns:
+            list: Lista di mezzi disponibili.
+        """
         try:
             query = self.db.collection('mezzi').where('stato', '==', 'Disponibile')
             if parking_id:
@@ -97,7 +146,17 @@ class ChatbotTools(Toolkit):
             return []
 
     def analyze_ride_patterns(self):
-        """Analizza pattern di utilizzo con reasoning complesso"""
+        """
+        Analizza i pattern di utilizzo dell'utente corrente.
+        Recupera le corse dell'ultimo mese e delega l'analisi
+        all'LLM stesso.
+        Returns:
+            str: Una stringa di testo con l'analisi dei pattern.
+        """
+
+        if self.user_role != "utente":
+            return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
+
         rides = self.get_user_rides('last_month')
 
         if not rides:
@@ -126,7 +185,16 @@ class ChatbotTools(Toolkit):
             return "Impossibile analizzare i pattern in questo momento."
 
     def check_user_status(self):
-        """Recupera lo stato completo dell'utente, incluso saldo e eventuali corse in sospeso"""
+        """
+        Recupera lo stato completo dell'utente corrente:
+        saldo, punti, stato profilo ed eventuali corse in sospeso
+        (status 'in_riepilogo').
+        Returns:
+            dict or str: Un dizionario con lo stato dell'utente o un messaggio di errore.
+        """
+
+        if self.user_role != "utente":
+            return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
 
         try:
             #recupera dati utente
@@ -171,7 +239,13 @@ class ChatbotTools(Toolkit):
             return "impossibile analizzare lo stato completo"
 
     def get_shop_packages(self):
-        """Recupera i pacchetti disponibile nello shop per il riscatto punti"""
+        """
+        Recupera i pacchetti disponibili nello shop
+        per il riscatto dei punti fedeltà.
+
+        Returns:
+            list or str: Lista dei pacchetti o messaggio di errore.
+        """
         try:
             query_shop = self.db.collection('shop').stream()
 
@@ -190,7 +264,18 @@ class ChatbotTools(Toolkit):
             return "impossibile ottenere i pacchetti dello shop"
 
     def redeem_shop_package(self, details: str):
-        """Riscatta un pacchetto fedeltà cercando il pacchetto in base ai dettagli (es. "50 punti" o "5 euro")."""
+        """
+        Riscatta un pacchetto fedeltà per l'utente corrente.
+        (sottrazione punti e aggiunta saldo).
+        Args:
+            details (str): Una stringa che descrive il pacchetto,
+                           es. "50 punti" o "5 euro".
+        Returns:
+            dict: Risultato dell'operazione (successo o errore).
+        """
+
+        if self.user_role != "utente":
+            return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
 
         if not details:
             return {"success": False, "error": "Non hai specificato quale pacchetto riscattare."}
@@ -244,7 +329,7 @@ class ChatbotTools(Toolkit):
                 user_points = user_data.get('puntiFedelta', 0)
                 package_cost_points = package_data.get('credito', 0)
                 package_value_euro = package_data.get('costo', 0)
-
+                # Controllo fondi (punti)
                 if user_points < package_cost_points:
                     raise Exception(
                         f"Punti insufficienti. Hai {user_points} punti, ma ne servono {package_cost_points}.")
@@ -254,7 +339,7 @@ class ChatbotTools(Toolkit):
                     'puntiFedelta': new_points,
                     'saldo': firestore.Increment(package_value_euro)
                 })
-
+                # Aggiorna utente
                 redemption_ref = self.db.collection('redemptions').document()
                 trans.set(redemption_ref, {
                     'userId': self.user_id,
@@ -279,8 +364,15 @@ class ChatbotTools(Toolkit):
             logger.error(f"Errore riscatto punti per {self.user_id}: {e}")
             return {"success": False, "error": str(e)}
 
+    # --- STRUMENTI RISERVATI AI GESTORI ---
+
     def get_suspended_users(self):
-        """[Gestore] Recupera un elenco di tutti gli utenti con stato_profilo sospeso"""
+        """
+        Recupera un elenco di tutti gli utenti
+        con 'stato_profilo' == 'sospeso'.
+        Returns:
+            dict: Risultato dell'operazione.
+        """
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata solo ai gestori."}
 
@@ -308,7 +400,16 @@ class ChatbotTools(Toolkit):
             return {"success": False, "error": "Impossibile recuperare l'elenco degli utenti sospesi."}
 
     def unblock_user(self, details: str):
-        """[Gestore] Sblocca un utente specifico impostando il suo stato_profilo su attivo"""
+        """
+        Sblocca un utente specifico (tramite ID)
+        impostando 'stato_profilo' = 'attivo'.
+        Richiede che l'utente abbia un saldo > 0.
+
+        Args:
+            details (str): L'ID dell'utente da sbloccare.
+        Returns:
+            dict: Risultato dell'operazione.
+        """
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata agli amministratori."}
         if not details:
@@ -356,7 +457,15 @@ class ChatbotTools(Toolkit):
             return {"success": False, "error": f"Errore durante lo sblocco: {str(e)}"}
 
     def find_users_by_details(self, email: str = None, nome: str = None):
-        """[Gestore] Trova utenti in base a email o nome . Richiede almeno un parametro di ricerca."""
+        """
+        rova utenti in base a email o nome.
+        Richiede almeno un parametro di ricerca.
+        Args:
+            email (str, optional): Email esatta da cercare.
+            nome (str, optional): Nome esatto da cercare.
+        Returns:
+            dict: Risultato della ricerca.
+        """
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
@@ -396,8 +505,13 @@ class ChatbotTools(Toolkit):
 
     def find_and_unblock_user(self, email: str = None, nome: str = None):
         """
-        [Gestore] Cerca un utente per nome/mail e se ne trova solo uno tenta di sbloccarlo
-        richiede saldo > 0
+        Cerca un utente per nome/email e, se ne trova
+        ESATTAMENTE uno, tenta di sbloccarlo.
+        Args:
+            email (str, optional): Email esatta.
+            nome (str, optional): Nome esatto.
+        Returns:
+            dict: Risultato dell'operazione.
         """
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
@@ -429,7 +543,11 @@ class ChatbotTools(Toolkit):
         return result
 
     def get_damages(self):
-        """[Gestore]: Recupera una lista di tutti i mezzi in manutenzione con i relativi danni"""
+        """
+        Recupera una lista di tutti i danni segnalati
+        Returns:
+            dict: Lista dei danni o messaggio di errore.
+        """
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
@@ -457,8 +575,13 @@ class ChatbotTools(Toolkit):
 
     def analyze_vehicle_positioning(self, time_filter_days=7):
         """
-        [Gestore] Analizza i dati storici di TUTTE le corse per suggerire
+        Analizza i dati storici di TUTTE le corse per suggerire
         il posizionamento ottimale dei mezzi.
+        Delega l'analisi vera e propria all'LLM.
+        Args:
+            time_filter_days (int, optional): Quanti giorni indietro analizzare. Default 7.
+        Returns:
+            dict: L'analisi testuale prodotta dall'LLM o un errore.
         """
 
         if self.user_role != 'gestore':
@@ -522,5 +645,8 @@ class ChatbotTools(Toolkit):
             return {"success": False, "error": f"Impossibile completare l'analisi: {e}"}
 
     def _get_llm_analysis(self, prompt: str, llm):
+        """
+        Helper (privato) per eseguire una chiamata LLM.
+        """
         response = llm.generate_content(prompt)
         return response.text

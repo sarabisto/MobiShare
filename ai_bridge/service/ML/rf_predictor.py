@@ -1,3 +1,17 @@
+# rf_predictor.py
+"""
+Questo modulo contiene la logica per il modello di
+previsione della domanda (DistribuzioneOttimale).
+
+Gestisce:
+1. Preparazione dei dati (feature engineering) da Firestore.
+2. Addestramento e salvataggio del modello (RandomForestRegressor).
+3. Caricamento del modello da Firebase Storage.
+4. Esecuzione di previsioni (forecasting) sulla domanda futura.
+5. Generazione di suggerimenti di ottimizzazione.
+6. Creazione di grafici di visualizzazione (tramite matplotlib/seaborn).
+"""
+
 import pandas as pd
 import numpy as np
 from google.cloud.firestore_v1 import FieldFilter
@@ -17,7 +31,16 @@ import seaborn as sns
 logger = logging.getLogger(__name__)
 
 class DistribuzioneOttimale:
+    """
+    Classe per la gestione del modello di previsione
+    della domanda dei parcheggi.
+    """
     def __init__(self, db):
+        """
+        Inizializza il predittore.
+        Args:
+            db: Istanza del client Firestore.
+        """
         self.db = db
         self.model = None
         self.label_encoders = {}
@@ -30,7 +53,10 @@ class DistribuzioneOttimale:
 
     def get_fascia_oraria(self, hour: int) -> int:
         """
-        Restituisce la fascia oraria:
+        Converte un'ora (0-23) in una fascia oraria categorica (int).
+        Args:
+            hour (int): Ora del giorno.
+        Returns:
         0 = Notte (21 - 5)
         1 = Mattina (5 - 12)
         2 = Pomeriggio (12 - 18)
@@ -46,7 +72,15 @@ class DistribuzioneOttimale:
             return 3  # Sera
 
     async def prepare_training_data(self, days_history=90):
-        """Prepara i dati di training dalle corse storiche di Firestore"""
+        """
+        Prepara i dati di training aggregando le corse storiche da Firestore.
+        Esegue feature engineering per creare il dataset di addestramento.
+        Args:
+            days_history (int, optional): Quanti giorni di storico corse usare.
+        Returns:
+            pd.DataFrame or None: DataFrame pronto per l'addestramento
+                                  o None se i dati sono insufficienti.
+        """
         try:
             start_date = datetime.now() - timedelta(days=days_history)
 
@@ -113,7 +147,12 @@ class DistribuzioneOttimale:
             return None
 
     async def train_model(self):
-        """Addestra il modello e lo salva su Firebase Storage"""
+        """
+        Addestra il modello Random Forest e lo salva su Firebase Storage.
+        Salva anche le metriche di performance su Firestore.
+        Returns:
+            bool: True se l'addestramento ha avuto successo, False altrimenti.
+        """
         try:
             data = await self.prepare_training_data()
 
@@ -133,7 +172,7 @@ class DistribuzioneOttimale:
             y_pred = self.model.predict(X_test)
             mae = mean_absolute_error(y_test, y_pred)
             rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-
+            # Prepara il file del modello per il salvataggio
             model_data = {
                 'model': self.model,
                 'encoders': self.label_encoders,
@@ -151,14 +190,14 @@ class DistribuzioneOttimale:
                     blob.upload_from_filename(tmp.name)
                 except Exception as e:
                     logger.error(f"Errore durante upload su Firebase: {e}")
-
+            # Salva i metadati del modello su Firestore
             self.db.collection('ml_models').document('parking_predictor').set({
                 'last_training': firestore.SERVER_TIMESTAMP,
                 'performance': model_data['performance'],
                 'model_path': self.model_path,
                 'feature_columns': self.feature_columns
             })
-
+            # Genera i grafici di performance
             await self.plot_model_performance()
 
             return True
@@ -168,7 +207,11 @@ class DistribuzioneOttimale:
             return False
 
     async def load_model(self):
-        """Scarica il modello da Firebase Storage"""
+        """
+        Scarica il modello .pkl da Firebase Storage e lo carica in memoria.
+        Returns:
+            bool: True se caricato, False altrimenti.
+        """
         try:
             blob = self.bucket.blob(self.model_path)
             if not blob.exists():
@@ -187,7 +230,15 @@ class DistribuzioneOttimale:
             return False
 
     async def predict_demand(self, parking_id, target_time):
-        """Predice la domanda per un parcheggio"""
+        """
+        Esegue una previsione di domanda per un singolo parcheggio
+        a un tempo specifico.
+        Args:
+            parking_id: ID del parcheggio.
+            target_time (datetime): Data e ora per cui prevedere la domanda.
+        Returns:
+            float or None: La domanda prevista (float) o None se errore.
+        """
         try:
             if self.model is None:
                 loaded = await self.load_model()
@@ -218,7 +269,14 @@ class DistribuzioneOttimale:
 
 
     async def forecast(self, hours_ahead: int = 24):
-        """Predice la domanda per i prossimi N ore, con suggerimenti di capacità minima."""
+        """
+        Prevede la domanda per tutti i parcheggi per le prossime N ore.
+        Args:
+            hours_ahead (int, optional): Numero di ore future da prevedere.
+        Returns:
+            dict: Un dizionario strutturato con le previsioni orarie
+                  per ogni parcheggio.
+        """
         try:
             forecasts = []
             current_time = datetime.now()
@@ -264,9 +322,15 @@ class DistribuzioneOttimale:
             logger.error(f"Errore predizione: {e}")
             raise
 
-
     async def get_current_vehicles(self, parking_id):
-        """Recupera numero attuale di veicoli nel parcheggio"""
+        """
+        Recupera il numero attuale di veicoli 'Disponibile'
+        in un parcheggio.
+        Args:
+            parking_id: ID del parcheggio.
+        Returns:
+            int: Numero di veicoli disponibili.
+        """
         try:
             vehicles_snapshot = (
                 self.db.collection('mezzi')
@@ -281,6 +345,15 @@ class DistribuzioneOttimale:
             return 0
 
     async def generate_recommendation(self, predicted_demand, parking_id):
+        """
+        Confronta la domanda prevista con l'offerta attuale (veicoli)
+        e genera un suggerimento testuale.
+        Args:
+            predicted_demand (float): Domanda prevista dal modello.
+            parking_id: ID del parcheggio.
+        Returns:
+            dict: Dati sulla raccomandazione (veicoli attuali, diff, testo).
+        """
         current_vehicles = await self.get_current_vehicles(parking_id)
         recommended_capacity = int(round(predicted_demand))
 
@@ -304,7 +377,14 @@ class DistribuzioneOttimale:
         }
 
     async def get_optimization_suggestions(self, hours_ahead: int = 6):
-        """Fornisce suggerimenti per la distribuzione ottimale dei mezzi."""
+        """"
+        Fornisce suggerimenti di ottimizzazione aggregati
+        per le prossime N ore.
+        Args:
+            hours_ahead (int, optional): Ore future da analizzare.
+        Returns:
+            dict: Suggerimenti aggregati e path ai grafici generati.
+        """
         try:
             forecast = await self.forecast(hours_ahead)
             suggestions = []
@@ -342,7 +422,13 @@ class DistribuzioneOttimale:
             raise
 
     async def plot_predictions(self, hours_ahead=24):
-        """Genera plot della domanda prevista per tutti i parcheggi."""
+        """
+        Genera e salva i grafici (line, bar, heatmap) della domanda prevista
+        per tutti i parcheggi.
+
+        Salva i grafici sia localmente che nella cartella 'public'
+        per essere serviti dall'UI.
+        """
         current_file_dir = os.path.dirname(os.path.abspath(__file__))
         local_plots_dir = os.path.join(current_file_dir, 'plots')
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(current_file_dir)))
@@ -473,7 +559,9 @@ class DistribuzioneOttimale:
 
 
     async def plot_model_performance(self):
-        """Genera un grafico delle performance del modello (MAE vs RMSE)"""
+        """
+        Genera un grafico delle performance del modello (MAE vs RMSE)
+        """
         if self.model is None:
             loaded = await self.load_model()
             if not loaded:
