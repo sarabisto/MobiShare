@@ -2,19 +2,34 @@ import re
 from datetime import datetime, timedelta
 import json
 import logging
+
+from agno.tools import Toolkit
 from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
 
 
-class ChatbotTools:
+class ChatbotTools(Toolkit):
     def __init__(self, db, user_id: str, user_role: str):
         super().__init__()
         self.db = db
         self.user_id = user_id
         self.user_role = user_role
+        self.register(self.get_user_rides)
+        self.register(self.get_payment_history)
+        self.register(self.get_available_vehicles)
+        self.register(self.analyze_vehicle_positioning)
+        self.register(self.check_user_status)
+        self.register(self.get_shop_packages)
+        self.register(self.redeem_shop_package)
+        self.register(self.analyze_ride_patterns)
+        self.register(self.get_damages)
+        self.register(self.find_and_unblock_user)
+        self.register(self.unblock_user)
+        self.register(self.get_suspended_users)
+        self.register(self.find_users_by_details)
 
-    async def get_user_rides(self, time_filter=None):
+    def get_user_rides(self, time_filter=None):
         """Recupera le corse dell'utente con filtri temporali"""
         try:
             query = self.db.collection('rides').where('userId', '==', self.user_id)
@@ -51,7 +66,7 @@ class ChatbotTools:
             logger.error(f"Errore recupero corse: {e}")
             return []
 
-    async def get_payment_history(self):
+    def get_payment_history(self):
         """Recupera lo storico pagamenti"""
         try:
             payments_snapshot = self.db.collection('ricariche').where('userId', '==', self.user_id).stream()
@@ -68,7 +83,7 @@ class ChatbotTools:
             logger.error(f"Errore recupero pagamenti: {e}")
             return []
 
-    async def get_available_vehicles(self, parking_id=None):
+    def get_available_vehicles(self, parking_id=None):
         """Recupera mezzi disponibili"""
         try:
             query = self.db.collection('mezzi').where('stato', '==', 'Disponibile')
@@ -81,9 +96,9 @@ class ChatbotTools:
             logger.error(f"Errore recupero mezzi: {e}")
             return []
 
-    async def analyze_ride_patterns(self):
+    def analyze_ride_patterns(self):
         """Analizza pattern di utilizzo con reasoning complesso"""
-        rides = await self.get_user_rides('last_month')
+        rides = self.get_user_rides('last_month')
 
         if not rides:
             return "Nessun dato sufficiente per l'analisi"
@@ -110,7 +125,7 @@ class ChatbotTools:
             logger.error(f"Errore analisi pattern: {e}")
             return "Impossibile analizzare i pattern in questo momento."
 
-    async def check_user_status(self):
+    def check_user_status(self):
         """Recupera lo stato completo dell'utente, incluso saldo e eventuali corse in sospeso"""
 
         try:
@@ -155,7 +170,7 @@ class ChatbotTools:
             logger.error(f"Errore analisi stato utente: {e}")
             return "impossibile analizzare lo stato completo"
 
-    async def get_shop_packages(self):
+    def get_shop_packages(self):
         """Recupera i pacchetti disponibile nello shop per il riscatto punti"""
         try:
             query_shop = self.db.collection('shop').stream()
@@ -174,7 +189,7 @@ class ChatbotTools:
             logger.error(f"Errore analisi pacchetti dello shop: {e}")
             return "impossibile ottenere i pacchetti dello shop"
 
-    async def redeem_shop_package(self, details: str):
+    def redeem_shop_package(self, details: str):
         """Riscatta un pacchetto fedeltà cercando il pacchetto in base ai dettagli (es. "50 punti" o "5 euro")."""
 
         if not details:
@@ -264,7 +279,7 @@ class ChatbotTools:
             logger.error(f"Errore riscatto punti per {self.user_id}: {e}")
             return {"success": False, "error": str(e)}
 
-    async def get_suspended_users(self):
+    def get_suspended_users(self):
         """[Gestore] Recupera un elenco di tutti gli utenti con stato_profilo sospeso"""
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata solo ai gestori."}
@@ -292,7 +307,7 @@ class ChatbotTools:
             logger.error(f"Errore recupero utenti sospesi: {e}")
             return {"success": False, "error": "Impossibile recuperare l'elenco degli utenti sospesi."}
 
-    async def unblock_user(self, details: str):
+    def unblock_user(self, details: str):
         """[Gestore] Sblocca un utente specifico impostando il suo stato_profilo su attivo"""
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata agli amministratori."}
@@ -340,7 +355,7 @@ class ChatbotTools:
             logger.error(f"Errore transazionale sblocco utente {details}: {e}")
             return {"success": False, "error": f"Errore durante lo sblocco: {str(e)}"}
 
-    async def find_users_by_details(self, email: str = None, nome: str = None):
+    def find_users_by_details(self, email: str = None, nome: str = None):
         """[Gestore] Trova utenti in base a email o nome . Richiede almeno un parametro di ricerca."""
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
@@ -379,7 +394,7 @@ class ChatbotTools:
                         "error": f"Errore di configurazione database: indice composto mancante per questa query. Cerca usando un solo campo (es. solo email)."}
             return {"success": False, "error": f"Impossibile completare la ricerca: {e}"}
 
-    async def find_and_unblock_user(self, email: str = None, nome: str = None):
+    def find_and_unblock_user(self, email: str = None, nome: str = None):
         """
         [Gestore] Cerca un utente per nome/mail e se ne trova solo uno tenta di sbloccarlo
         richiede saldo > 0
@@ -387,7 +402,7 @@ class ChatbotTools:
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
-        search_result = await self.find_users_by_details(email=email, nome=nome)
+        search_result = self.find_users_by_details(email=email, nome=nome)
         if not search_result.get("success"):
             return search_result
 
@@ -404,7 +419,7 @@ class ChatbotTools:
         user = found_users[0]
         id_user = user.get("user_id")
         name = user.get("nome")
-        result = await self.unblock_user(id_user)
+        result = self.unblock_user(id_user)
 
         if result.get("success"):
             result["message"] = f"Utente '{nome}' (ID: {id_user}) sbloccato con successo."
@@ -413,7 +428,7 @@ class ChatbotTools:
 
         return result
 
-    async def get_damages(self):
+    def get_damages(self):
         """[Gestore]: Recupera una lista di tutti i mezzi in manutenzione con i relativi danni"""
         if self.user_role != "gestore":
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
@@ -440,7 +455,7 @@ class ChatbotTools:
             logger.error(f"Errore recupero danni: {e}")
             return {"success": False, "error": f"Impossibile recuperare l'elenco dei danni: {e}"}
 
-    async def analyze_vehicle_positioning(self, time_filter_days=7):
+    def analyze_vehicle_positioning(self, time_filter_days=7):
         """
         [Gestore] Analizza i dati storici di TUTTE le corse per suggerire
         il posizionamento ottimale dei mezzi.
@@ -495,7 +510,7 @@ class ChatbotTools:
             Fornisci una risposta strutturata ma naturale.
             """
 
-            analysis_result = await self._get_llm_analysis(analysis_prompt)
+            analysis_result = self._get_llm_analysis(analysis_prompt)
 
             return {"success": True, "analysis": analysis_result}
 
@@ -506,6 +521,6 @@ class ChatbotTools:
                         "error": "Errore database: è necessario un indice per questa query. Contatta l'amministratore per creare un indice sulla collezione 'rides' per il campo 'startTime'."}
             return {"success": False, "error": f"Impossibile completare l'analisi: {e}"}
 
-    async def _get_llm_analysis(self, prompt: str, llm):
+    def _get_llm_analysis(self, prompt: str, llm):
         response = llm.generate_content(prompt)
         return response.text
