@@ -58,7 +58,6 @@ async def handle_chatbot_query(
             user_role=user_role,
             user_id=user_id
         )
-
         agent.session_id = conversation_id
         agent.agent_id = stable_agent_id
         contextual_tools = ChatbotTools(db, user_id, user_role)

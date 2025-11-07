@@ -24,6 +24,7 @@ from service.agent.agent import get_mobishare_agent
 load_dotenv()
 logger = logging.getLogger("uvicorn.error")
 
+
 # Ping per verificare che MobiShare sia online
 async def ping_services():
     """
@@ -38,6 +39,7 @@ async def ping_services():
         except Exception:
             results["mobishare_server"] = False
     return results
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -95,6 +97,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Errore nella chiusura Firebase: {e}")
 
+
 # Creazione dell'istanza principale dell'app
 app: FastAPI = FastAPI(
     title="MobiShare AI",
@@ -109,4 +112,5 @@ app.include_router(rf_service.router, prefix="/api/ai-bridge", tags=["ml-predict
 # Avvio per debug
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app:app", host="0.0.0.0", port=7777, reload=True)

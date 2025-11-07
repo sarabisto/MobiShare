@@ -8,11 +8,13 @@ di chiamare per recuperare dati o eseguire azioni (es. riscattare punti,
 sbloccare un utente) per conto dell'utente o del gestore.
 """
 import re
+from collections import Counter
 from datetime import datetime, timedelta
 import json
 import logging
 
 from agno.tools import Toolkit
+from google import genai
 from google.cloud import firestore
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,9 @@ class ChatbotTools(Toolkit):
         self.user_id = user_id
         self.user_role = user_role
 
+        self.client = genai.Client()
+        self.model_name = "gemini-2.5-flash"
+
         # Registra tutti i metodi come strumenti disponibili per l'agente
         self.register(self.get_user_rides)
         self.register(self.get_payment_history)
@@ -51,6 +56,7 @@ class ChatbotTools(Toolkit):
         self.register(self.unblock_user)
         self.register(self.get_suspended_users)
         self.register(self.find_users_by_details)
+        self.register(self.summarize_ride_feedback)
 
     def get_user_rides(self, time_filter=None):
         """
@@ -178,7 +184,10 @@ class ChatbotTools(Toolkit):
         """
 
         try:
-            response = self.agent.model.generate_content(analysis_prompt)
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=analysis_prompt
+            )
             return response.text
         except Exception as e:
             logger.error(f"Errore analisi pattern: {e}")
@@ -644,9 +653,130 @@ class ChatbotTools(Toolkit):
                         "error": "Errore database: è necessario un indice per questa query. Contatta l'amministratore per creare un indice sulla collezione 'rides' per il campo 'startTime'."}
             return {"success": False, "error": f"Impossibile completare l'analisi: {e}"}
 
-    def _get_llm_analysis(self, prompt: str, llm):
+    def _get_sentiment_from_llm(self, comment_text: str):
+        """
+        Helper (privato) per chiamare l'LLM per un singolo commento.
+        Restituisce un dizionario con l'analisi.
+        """
+        prompt = f"""
+        Analizza il sentimento del seguente commento: "{comment_text}"
+
+        Restituisci la tua analisi ESCLUSIVAMENTE in formato JSON con 
+        le seguenti chiavi:
+        - "sentiment": (stringa) "Positivo", "Negativo", o "Neutro".
+        - "key_topics": (lista di stringhe) 1-3 argomenti chiave.
+        - "summary": (stringa) Una breve frase che riassume il commento.
+        """
+        try:
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt
+            )
+            json_response_str = response.text.strip().replace("```json", "").replace("```", "")
+            analysis_data = json.loads(json_response_str)
+            return analysis_data
+
+        except Exception as e:
+            logger.error(f"Errore analisi singolo commento: {e}")
+            return {"sentiment": "Errore", "key_topics": [], "summary": str(e)}
+
+    def summarize_ride_feedback(self, time_filter_days: int = 7):
+        """
+        Analizza i feedback (dal campo 'feedback' nella
+        collezione 'rides') e restituisce un riepilogo aggregato.
+        Salva le analisi nella corsa per evitare ricalcoli.
+        """
+        if self.user_role != 'gestore':
+            return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
+
+        logger.info(f"Avvio riepilogo feedback per gli ultimi {time_filter_days} giorni...")
+
+        try:
+            query = self.db.collection('rides')
+            start_date = datetime.now() - timedelta(days=time_filter_days)
+
+            # Filtra per data (usando 'endTime' o 'dataCompletamento')
+            # e per corse che hanno effettivamente un feedback
+            query = query.where('endTime', '>=', start_date)
+            query = query.where('feedback', '!=', "")  # Cerca solo corse con feedback
+
+            feedback_snapshot = query.stream()
+
+            sentiment_counts = Counter()
+            topic_counts = {
+                "Positivo": Counter(),
+                "Negativo": Counter(),
+                "Neutro": Counter(),
+                "Errore": Counter()
+            }
+
+            rides_to_process = list(feedback_snapshot)
+            total_feedback = len(rides_to_process)
+            newly_analyzed_count = 0
+
+            if total_feedback == 0:
+                return {"success": True, "message": f"Nessun feedback trovato negli ultimi {time_filter_days} giorni."}
+
+            logger.info(f"Trovati {total_feedback} feedback. Avvio analisi...")
+
+            for doc in rides_to_process:
+                data = doc.to_dict()
+                analysis = data.get("sentiment_analysis")
+                comment = data.get("feedback")
+
+                final_analysis_data = None
+
+                if analysis:
+                    final_analysis_data = analysis
+
+                elif comment:
+
+                    final_analysis_data = self._get_sentiment_from_llm(comment)
+                    newly_analyzed_count += 1
+
+                    try:
+                        doc.reference.update({
+                            "sentiment_analysis": final_analysis_data
+                        })
+                    except Exception as e:
+                        logger.error(f"Impossibile salvare l'analisi per ride {doc.id}: {e}")
+
+                if final_analysis_data and "sentiment" in final_analysis_data:
+                    sentiment = final_analysis_data.get("sentiment")
+                    if sentiment in topic_counts:
+                        sentiment_counts[sentiment] += 1
+                        topics = final_analysis_data.get("key_topics", [])
+                        topic_counts[sentiment].update(topics)
+
+            # Prepara il report di riepilogo
+            summary_report = {
+                "total_feedback_processed": total_feedback,
+                "newly_analyzed": newly_analyzed_count,
+                "time_period_days": time_filter_days,
+                "sentiment_breakdown": dict(sentiment_counts),
+                "common_topics": {
+                    "Positivo": dict(topic_counts["Positivo"].most_common(5)),
+                    "Negativo": dict(topic_counts["Negativo"].most_common(5)),
+                    "Neutro": dict(topic_counts["Neutro"].most_common(5))
+                }
+            }
+
+            return {"success": True, "summary": summary_report}
+
+        except Exception as e:
+            logger.error(f"Errore riepilogo feedback (rides): {e}")
+            if "FAILED_PRECONDITION" in str(e) or "missing an index" in str(e):
+                return {"success": False,
+                        "error": "Errore DB: Manca un indice. Chiedi all'admin di creare un indice su 'rides' per (endTime [DESC], feedback [ASC])."}
+            return {"success": False, "error": f"Impossibile creare il riepilogo: {e}"}
+
+    def _get_llm_analysis(self, prompt: str):
         """
         Helper (privato) per eseguire una chiamata LLM.
         """
-        response = llm.generate_content(prompt)
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=prompt
+        )
+
         return response.text
