@@ -123,7 +123,6 @@ class MobiShareRideGenerator {
 			status: status
 		};
 	}
-
 	
 	scegliParcheggioPartenza(giorno) {
 		const ora = giorno instanceof Date ? giorno.getHours() : new Date().getHours();
