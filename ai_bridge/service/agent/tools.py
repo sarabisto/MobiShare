@@ -58,12 +58,10 @@ class ChatbotTools(Toolkit):
         self.register(self.find_users_by_details)
         self.register(self.summarize_ride_feedback)
 
-    def get_user_rides(self, time_filter=None):
+
+    def get_user_rides(self):
         """
         Recupera le corse dell'utente con filtri temporali
-        Args:
-            time_filter (str, optional): Filtro temporale.
-                Valori possibili: 'last_week', 'last_month', 'today'.
         Returns:
             list: Una lista di dizionari, ognuno rappresentante una corsa.
         """
@@ -74,19 +72,7 @@ class ChatbotTools(Toolkit):
         try:
             query = self.db.collection('rides').where('userId', '==', self.user_id)
 
-            if time_filter:
-                if time_filter == 'last_week':
-                    start_date = datetime.now() - timedelta(days=7)
-                elif time_filter == 'last_month':
-                    start_date = datetime.now() - timedelta(days=30)
-                elif time_filter == 'today':
-                    start_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-                else:
-                    start_date = None
-
-                if start_date:
-                    query = query.where('startTime', '>=', start_date)
-
+            query = query.order_by('startTime', direction=firestore.Query.DESCENDING).limit(50)
             rides_snapshot = query.stream()
             rides = []
             for ride in rides_snapshot:
@@ -154,7 +140,7 @@ class ChatbotTools(Toolkit):
     def analyze_ride_patterns(self):
         """
         Analizza i pattern di utilizzo dell'utente corrente.
-        Recupera le corse dell'ultimo mese e delega l'analisi
+        Recupera le ultime 50 corse dell'utente e delega l'analisi
         all'LLM stesso.
         Returns:
             str: Una stringa di testo con l'analisi dei pattern.
@@ -163,7 +149,7 @@ class ChatbotTools(Toolkit):
         if self.user_role != "utente":
             return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
 
-        rides = self.get_user_rides('last_month')
+        rides = self.get_user_rides()
 
         if not rides:
             return "Nessun dato sufficiente per l'analisi"
@@ -541,7 +527,6 @@ class ChatbotTools(Toolkit):
 
         user = found_users[0]
         id_user = user.get("user_id")
-        name = user.get("nome")
         result = self.unblock_user(id_user)
 
         if result.get("success"):
@@ -582,13 +567,12 @@ class ChatbotTools(Toolkit):
             logger.error(f"Errore recupero danni: {e}")
             return {"success": False, "error": f"Impossibile recuperare l'elenco dei danni: {e}"}
 
-    def analyze_vehicle_positioning(self, time_filter_days=7):
+    def analyze_vehicle_positioning(self):
         """
         Analizza i dati storici di TUTTE le corse per suggerire
         il posizionamento ottimale dei mezzi.
         Delega l'analisi vera e propria all'LLM.
-        Args:
-            time_filter_days (int, optional): Quanti giorni indietro analizzare. Default 7.
+
         Returns:
             dict: L'analisi testuale prodotta dall'LLM o un errore.
         """
@@ -597,38 +581,51 @@ class ChatbotTools(Toolkit):
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
         try:
-            logger.info(f"Avvio analisi posizionamento per gli ultimi {time_filter_days} giorni...")
-            start_date = datetime.now() - timedelta(days=time_filter_days)
-
-            query = self.db.collection('rides').where('startTime', '>=', start_date)
+            query = self.db.collection('rides')
+            query = query.order_by('startTime', direction=firestore.Query.DESCENDING).limit(50)
             rides_snapshot = query.stream()
 
-            rides_data = []
+            start_parking_counts = Counter()
+            end_parking_counts = Counter()
+            vehicle_type_counts = Counter()
+            hour_of_day_counts = Counter()
             count = 0
             for ride in rides_snapshot:
                 count += 1
                 data = ride.to_dict()
-                rides_data.append({
-                    "startParkingId": data.get("parcheggioPartenza"),
-                    "endParkingId": data.get("parcheggioArrivo"),
-                    "startTime": data.get("startTime"),
-                    "vehicleType": data.get("mezzoTipo"),
-                    "vehicleId": data.get("mezzoId")
-                })
+                start_parking = data.get("parcheggioPartenza")
+                end_parking = data.get("parcheggioArrivo")
+                vehicle_type = data.get("mezzoTipo")
+                start_time = data.get("startTime")
 
-            if not rides_data:
-                return {"success": True,
-                        "message": "Nessun dato sulle corse trovato nell'ultimo periodo per l'analisi."}
+                if start_parking:
+                    start_parking_counts.update([start_parking])
+                if end_parking:
+                    end_parking_counts.update([end_parking])
+                if vehicle_type:
+                    vehicle_type_counts.update([vehicle_type])
+                if start_time and hasattr(start_time, 'hour'):
+                    hour_of_day_counts.update([start_time.hour])
 
+            if count == 0:
+                return {"success": True, "message": "Nessun dato..."}
+
+            data_summary = {
+                "total_rides": count,
+                "top_start_parkings": start_parking_counts.most_common(10),
+                "top_end_parkings": end_parking_counts.most_common(10),
+                "top_vehicle_types": vehicle_type_counts.most_common(5),
+                "rides_by_hour_of_day": dict(sorted(hour_of_day_counts.items()))
+            }
+
+            summary_json = json.dumps(data_summary, default=str, ensure_ascii=False)
             logger.info(f"Analisi di {count} corse in corso...")
 
-            rides_json = json.dumps(rides_data, default=str, ensure_ascii=False)
-
             analysis_prompt = f"""
-            Sei un analista di dati per MobiShare. Analizza i seguenti dati di corse (ultimi {time_filter_days} giorni).
+            Sei un analista di dati per MobiShare. Analizza i seguenti dati delle ultime 50 corse fatte.
             NON analizzare l'utente, ma il posizionamento generale dei mezzi.
 
-            Dati (un campione o tutti): {rides_json}
+            Dati Aggregati: {summary_json}
 
             Obiettivo: Suggerire al gestore dove posizionare i mezzi.
 
@@ -680,7 +677,7 @@ class ChatbotTools(Toolkit):
             logger.error(f"Errore analisi singolo commento: {e}")
             return {"sentiment": "Errore", "key_topics": [], "summary": str(e)}
 
-    def summarize_ride_feedback(self, time_filter_days: int = 7):
+    def summarize_ride_feedback(self):
         """
         Analizza i feedback (dal campo 'feedback' nella
         collezione 'rides') e restituisce un riepilogo aggregato.
@@ -689,16 +686,10 @@ class ChatbotTools(Toolkit):
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
-        logger.info(f"Avvio riepilogo feedback per gli ultimi {time_filter_days} giorni...")
-
         try:
             query = self.db.collection('rides')
-            start_date = datetime.now() - timedelta(days=time_filter_days)
-
-            # Filtra per data (usando 'endTime' o 'dataCompletamento')
-            # e per corse che hanno effettivamente un feedback
-            query = query.where('endTime', '>=', start_date)
             query = query.where('feedback', '!=', "")  # Cerca solo corse con feedback
+            query = query.order_by('startTime', direction=firestore.Query.DESCENDING).limit(50)
 
             feedback_snapshot = query.stream()
 
@@ -715,7 +706,7 @@ class ChatbotTools(Toolkit):
             newly_analyzed_count = 0
 
             if total_feedback == 0:
-                return {"success": True, "message": f"Nessun feedback trovato negli ultimi {time_filter_days} giorni."}
+                return {"success": True, "message": f"Nessun feedback trovato"}
 
             logger.info(f"Trovati {total_feedback} feedback. Avvio analisi...")
 
@@ -728,9 +719,7 @@ class ChatbotTools(Toolkit):
 
                 if analysis:
                     final_analysis_data = analysis
-
                 elif comment:
-
                     final_analysis_data = self._get_sentiment_from_llm(comment)
                     newly_analyzed_count += 1
 
@@ -752,7 +741,6 @@ class ChatbotTools(Toolkit):
             summary_report = {
                 "total_feedback_processed": total_feedback,
                 "newly_analyzed": newly_analyzed_count,
-                "time_period_days": time_filter_days,
                 "sentiment_breakdown": dict(sentiment_counts),
                 "common_topics": {
                     "Positivo": dict(topic_counts["Positivo"].most_common(5)),
