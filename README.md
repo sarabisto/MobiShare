@@ -47,14 +47,14 @@ IOT mediante un broker MQTT (iot_bridge) e funzionalità di intelligenza artific
 ### AI Bridge (Python)
 - **Tecnologia:** Python, Flask, Google Generative AI (Gemini)
 - **Funzionalità:**
-    - **Agente AI:** Un agente intelligente che utilizza un toolkit di funzioni per rispondere alle domande degli utenti e dei gestori.
-    - **Analisi Dati:** Funzioni per analizzare pattern di utilizzo, posizionamento dei veicoli e sentiment dei feedback.
-    - **Machine Learning:** Un modello di Random Forest per prevedere la disponibilità di mezzi nei parcheggi.
+    - **Agente:** Un agente Agno che utilizza dei tool per rispondere alle domande degli utenti (clienti/gestori).
+    - **FaceRecognition:** Riconoscimento facciale per la verifica aggiuntiva nei pagamenti.
+    - **Machine Learning:** Un modello Random Forest per suggerire la disposizione dei mezzi nei parcheggi.
 
 ### IoT Bridge (MQTT)
 - **Tecnologia:** MQTT (broker Aedes)
 - **Funzionalità:**
-    - **Comunicazione in tempo reale:** Gestisce la comunicazione tra il server e i dispositivi IoT (simulati o reali) sui mezzi.
+    - **Comunicazione in tempo reale:** Gestisce la comunicazione tra il server e i dispositivi IoT.
     - **Comandi Remoti:** Permette ai gestori di bloccare/sbloccare i mezzi da remoto.
     - **Aggiornamenti di Stato:** Riceve e aggiorna lo stato dei mezzi (es. livello batteria, posizione).
 
@@ -213,10 +213,10 @@ Le immagini risultanti (es. `line_plot_local.png`, `heatmap_plot_local.png`) sar
              - **/ML**: Modello di machine learning.
                - **/plots**: Immagini generate dall'analisi del modello ML.
                - **/models**: Modelli di machine learning salvati.
-               - **/FR**: Implementazione FaceRecognition.
                - `rf_predictor_local.py`: File per l'esecuzione locale del modello di RandomForest.
                - `db_population_local.js`: File per la creazione di un database locale per addestrare il modello.
-         - `app.py`: File principale per l'avvio dei servizi AI.
+           - **/FR**: Implementazione FaceRecognition.
+           - `app.py`: File principale per l'avvio dei servizi AI.
      - `server.js`: File principale per l'avvio del server Node.js.
      - `server-emulator.js`: File per l'avvio dell'emulatore web MQTT.
      - `db_population.js`: Script per popolare il database Firestore.
