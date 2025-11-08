@@ -5,7 +5,7 @@
 ## Università del Piemonte Orientale - Corso di Laurea in Informatica 
 (A.A. 2024/2025)
 ### MF0244 - Progettazione e Implementazione di Sistemi Software in Rete
-### MF9781 - APPLICAZIONI INTELLIGENTI
+### MF9781 - Applicazioni Intelligenti
 
 ---
 
