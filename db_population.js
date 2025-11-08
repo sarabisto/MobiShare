@@ -27,6 +27,26 @@ class MobiShareRideGenerator {
 		this.stati = ['completata', 'completata_automatica'];
 		this.mezzi = [];
 		this.rides = [];
+		this.feedbacks = [
+			// Positivi
+			"Viaggio fantastico, mezzo in ottime condizioni.",
+			"Molto comodo e veloce, esperienza super positiva.",
+			"Facile da usare e servizio eccellente.",
+			"Il modo migliore per muoversi in città, lo userò ancora.",
+			"Tutto perfetto, dalla prenotazione alla restituzione.",
+			// Neutri
+			"Servizio nella media, niente di eccezionale.",
+			"Il viaggio è andato bene, ma il mezzo era un po' usurato.",
+			"Disponibilità dei mezzi sufficiente.",
+			"Buono per brevi spostamenti, ma non per lunghe distanze.",
+			"Esperienza ok, senza infamia e senza lode.",
+			// Negativi
+			"Mezzo sporco e malfunzionante, esperienza negativa.",
+			"Non ci sono mai mezzi disponibili, ho dovuto aspettare ore.",
+			"Costo eccessivo per la qualità del servizio offerto.",
+			"Ho trovato il mezzo scarico e rotto.",
+			"Pessima esperienza, non credo che lo userò di nuovo."
+		];
 	}
 	
 	inizializzaMezzi() {
@@ -105,7 +125,7 @@ class MobiShareRideGenerator {
 		const costo = parseFloat((Math.random() * 6 + 0.5).toFixed(2));
 		this.restituisciMezzo(mezzo.id, parcheggioArrivoId, userId);
 		
-		return {
+		const ride = {
 			id: rideId,
 			userId,
 			mezzoId: mezzo.id,
@@ -120,6 +140,12 @@ class MobiShareRideGenerator {
 			puntiCorsa: Number((costo * 0.1 + 1).toFixed(2)),
 			status
 		};
+		
+		if (Math.random() < 0.3) {
+			ride.feedback = this.feedbacks[Math.floor(Math.random() * this.feedbacks.length)];
+		}
+		
+		return ride;
 	}
 	
 	
