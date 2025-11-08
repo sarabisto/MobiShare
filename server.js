@@ -2164,17 +2164,26 @@ app.post('/create-payment-intent', async (req, res) => {
 	}
 });
 
-// AI
+app.get('/chatbot', async (req, res) => {
+	if (!req.user) return res.redirect('/login');
+
+	res.render('chatbot', {
+		title: 'Assistente Virtuale - MobiShare',
+		currentPage: 'chatbot',
+		user: req.user
+	});
+});
+// CV-EMBEDDING
 app.post('/api/verify-password', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	const { password } = req.body;
-	
+
 	try {
 		const { success } = await loginUser(req.user.email, password);
-		
+
 		if (success) {
 			res.json({ success: true, message: 'Password verificata' });
 		} else {
@@ -2190,20 +2199,20 @@ app.post('/api/face-recognition/register', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	if (!req.files || !req.files.image) {
 		return res.status(400).json({ error: 'Nessuna immagine fornita' });
 	}
-	
+
 	try {
 		const formData = new FormData();
 		const imageBuffer = req.files.image.data;
-		
+
 		formData.append('image', imageBuffer, {
 			filename: 'face.jpg',
 			contentType: 'image/jpeg'
 		});
-		
+
 		const pythonResponse = await axios.post(
 			'http://localhost:7777/api/ai-bridge/face_recognition/register',
 			formData,
@@ -2215,20 +2224,20 @@ app.post('/api/face-recognition/register', async (req, res) => {
 				timeout: 30000
 			}
 		);
-		
+
 		if (pythonResponse.data.status === 'success') {
 			await admin.firestore().collection('users').doc(req.user.uid).update({
 				faceRegistered: true,
 				faceRegistrationDate: admin.firestore.FieldValue.serverTimestamp()
 			});
-			
+
 			res.json({ success: true, message: 'Volto registrato con successo' });
 		} else {
 			throw new Error(pythonResponse.data.detail);
 		}
 	} catch (error) {
 		console.error('Errore registrazione facciale:', error);
-		
+
 		if (error.response) {
 			res.status(error.response.status).json({
 				error: error.response.data.detail || 'Errore nel servizio di riconoscimento facciale'
@@ -2245,26 +2254,26 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	if (!req.files || !req.files.image) {
 		return res.status(400).json({ error: 'Nessuna immagine fornita' });
 	}
-	
+
 	try {
 		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
 		const userData = userDoc.data();
-		
+
 		if (!userData?.faceRegistered) {
 			return res.status(400).json({ error: 'Utente non registrato per il riconoscimento facciale' });
 		}
-		
+
 		const formData = new FormData();
 		const imageBuffer = req.files.image.data;
 		formData.append('image', imageBuffer, {
 			filename: 'verify_face.jpg',
 			contentType: 'image/jpeg'
 		});
-		
+
 		const pythonResponse = await axios.post(
 			'http://localhost:7777/api/ai-bridge/face_recognition/verify',
 			formData,
@@ -2276,14 +2285,14 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 				timeout: 30000
 			}
 		);
-		
+
 		res.json({
 			success: true,
 			verified: pythonResponse.data.verified
 		});
 	} catch (error) {
 		console.error('Errore verifica facciale:', error);
-		
+
 		if (error.response) {
 			res.status(error.response.status).json({
 				error: error.response.data.detail || 'Errore nella verifica facciale'
@@ -2300,11 +2309,11 @@ app.get('/api/face-recognition/status', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
 		const userData = userDoc.data();
-		
+
 		res.json({
 			faceRegistered: userData?.faceRegistered || false,
 			registrationDate: userData?.faceRegistrationDate?.toDate() || null
@@ -2319,52 +2328,42 @@ app.delete('/api/face-recognition/delete', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const faceEncodings = await admin.firestore()
 		.collection('face_encodings')
 		.where('username', '==', req.user.uid)
 		.get();
-		
+
 		const deletePromises = faceEncodings.docs.map(doc => doc.ref.delete());
 		await Promise.all(deletePromises);
-		
+
 		await admin.firestore().collection('users').doc(req.user.uid).update({
 			faceRegistered: false,
 			faceRegistrationDate: admin.firestore.FieldValue.delete()
 		});
-		
+
 		res.json({
 			success: true,
 			message: 'Registrazione facciale eliminata con successo',
 			deletedEncodings: faceEncodings.size
 		});
-		
+
 	} catch (error) {
 		console.error('Errore eliminazione:', error);
 		res.status(500).json({ error: 'Errore nell\'eliminazione della registrazione' });
 	}
 });
 
-app.get('/chatbot', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
-	
-	res.render('chatbot', {
-		title: 'Assistente Virtuale - MobiShare',
-		currentPage: 'chatbot',
-		user: req.user
-	});
-});
-
-// API endpoint per il chatbot
+//LLM
 app.post('/api/chatbot/query', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const { query, conversation_id } = req.body;
-		
+
 		const response = await axios.post(
 			'http://localhost:7777/api/ai-bridge/chatbot/query',
 			{ query, conversation_id },
@@ -2385,6 +2384,7 @@ app.post('/api/chatbot/query', async (req, res) => {
 	}
 });
 
+//ML
 app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, res) => {
     try {
         const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/park_suggestions');
@@ -2396,18 +2396,46 @@ app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, re
 });
 
 app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) => {
-	try {
-		const response = await axios.post(
-			'http://localhost:7777/api/ai-bridge/ml-predictions/train',
-			{},
-			{ headers: { 'Content-Type': 'application/json' } }
-		);
-		res.json(response.data);
-	} catch (error) {
-		console.error('Errore addestramento modello:', error);
-		res.status(500).json({ error: "Errore nell'addestramento del modello" });
-	}
+    try {
+        const response = await axios.post(
+            'http://localhost:7777/api/ai-bridge/ml-predictions/train',
+            {},
+            { headers: { 'Content-Type': 'application/json' } }
+        );
+        res.json(response.data);
+    } catch (error) {
+        console.error('Errore addestramento modello:', error);
+        res.status(500).json({ error: "Errore nell'addestramento del modello" });
+    }
 });
+
+app.get('/api/predizioni/cache-status', requireGestore, async (req, res) => {
+    try {
+        const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/cache/status');
+        const cacheData = response.data;
+
+        if (cacheData.cache_available && cacheData.generated_at) {
+            let generatedAt;
+            if (cacheData.generated_at._seconds) {
+                generatedAt = new Date(cacheData.generated_at._seconds * 1000);
+            } else {
+                generatedAt = new Date(cacheData.generated_at);
+            }
+
+            cacheData.formatted_date = generatedAt.toLocaleString('it-IT');
+            cacheData.age_days = Math.floor((new Date() - generatedAt) / (1000 * 60 * 60 * 24));
+        }
+
+        res.json(cacheData);
+    } catch (error) {
+        console.error('Errore verifica cache:', error);
+        res.status(500).json({
+            error: 'Errore nella verifica della cache',
+            cache_available: false
+        });
+    }
+});
+
 
 // LOOP check
 setInterval(async () => {
