@@ -1,8 +1,6 @@
-# rf_service.py
 from fastapi import APIRouter, HTTPException
 from .ML.rf_predictor import DistribuzioneOttimale
 import logging
-from datetime import datetime
 
 router = APIRouter(tags=["ML Predictions"], prefix="/ml-predictions")
 

@@ -101,29 +101,43 @@ cd aa24-25-gruppo12/ServerNode
 Crea un file `.env` nella directory principale (`/ServerNode`) e compila le seguenti variabili:
 
 ```
-# Firebase (ottenute dalla console Firebase)
-FIREBASE_API_KEY="AIza..."
-FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
-FIREBASE_PROJECT_ID="your-project-id"
-FIREBASE_STORAGE_BUCKET="your-project-id.appspot.com"
-FIREBASE_MESSAGING_SENDER_ID="..."
-FIREBASE_APP_ID="1:..."
-FIREBASE_MEASUREMENT_ID="G-..."
-FIREBASE_DATABASE_URL="https://your-project-id.firebaseio.com"
+NODE_ENV=development
 
-# Stripe (dal tuo account Stripe)
+# Server configuration
+PORT=3000
+SESSION_SECRET=mobishare-session-secret
+BASE_URL=http://localhost:3000
+
+FIREBASE_PROJECT_ID='...'
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\......\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL="......."
+FIREBASE_DATABASE_URL=
+
+# Firebase Web SDK Configuration (Client-side)
+FIREBASE_API_KEY=AIza.....
+FIREBASE_AUTH_DOMAIN=.....
+FIREBASE_STORAGE_BUCKET=.....
+FIREBASE_MESSAGING_SENDER_ID=...
+FIREBASE_APP_ID=......
+FIREBASE_MEASUREMENT_ID=G-......
+
+# MQTT Configuration
+MQTT_PORT=1883
+MQTT_WS_PORT=9001
+MQTT_HOST=localhost
+MQTT_SERVER_USERNAME=server-username
+MQTT_SERVER_PASSWORD=server-password
+
+MQTT_DASHBOARD_PASSWORD=dashboard123
+MQTT_EMULATOR_PASSWORD=emulator123
+
+#STRIPE
 STRIPE_PUBLISHABLE_KEY="pk_test_..."
 STRIPE_SECRET_KEY="sk_test_..."
 
-# MQTT (lasciare i valori di default se si usa il broker locale)
-MQTT_HOST="localhost"
-MQTT_PORT=1883
-
-# Sessione Express
-SESSION_SECRET="una_stringa_segreta_a_piacere"
-
-# Google Generative AI (per l'AI Bridge)
-GEMINI_API_KEY="AIza..."
+#GEMINI
+GEMINI_API_KEY="AIza....."
+GOGGLE_API_KEY="AIza....."
 ```
 
 ### 3. Configurazione del Backend (Node.js)

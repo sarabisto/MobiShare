@@ -1,4 +1,3 @@
-#app.py
 """
 File di ingresso principale (main) dell'applicazione FastAPI.
 

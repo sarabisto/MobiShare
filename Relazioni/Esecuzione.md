@@ -10,6 +10,7 @@ Assicurarsi di avere installato:
 - **Node.js**: Versione 20.x o successiva.
 - **Python**: Versione 3.9 o successiva.
 - **Cmake**
+- **Java**: Versione 8 o successiva (necessario solo per l'emulatore Hue).
 ---
 
 ## 2. Configurazione
@@ -65,8 +66,27 @@ Aprire un terzo terminale e avviare il broker MQTT per la gestione IoT:
 ```bash
 node iot-bridge/start.js
 ```
-A questo punto, la piattaforma è completamente operativa.
+Per simulare i dispositivi IoT (i mezzi), è possibile utilizzare i seguenti emulatori. 
 
+ ### Emulatore Web
+ Questo emulatore fornisce un'interfaccia web per visualizzare lo stato dei mezzi e inviare comandi.
+ - In un nuovo terminale, eseguire:
+   ```bash
+   node server-emulator.js
+   ```
+ - Aprire il browser all'indirizzo `http://localhost:8080`.
+
+ ### Emulatore Hue (JAVA)
+ Emulatore mostratoci a lezione
+ 1.  **Avviare l'emulatore**:
+     ```bash
+     java -jar iot-bridge/Hue-Emulator/HueEmulator-v0.8.jar
+     ```
+ 2.  **Configurazione**:
+     - All'avvio, impostare la porta (HTTP Port) su `8300`.
+     - Fare il link con il server MQTT: cliccare sul tastone bianco e attendere.
+     - Attendere qualche secondo e successivamente caricare il json generato dal server con le luci: `File -> LoadConfig` e selezionare il file `hue-emulator.json` generato nella directory dell'emulatore.
+     - Riavviare Hue Emulator (a volte non prende live le modifiche del json), impostare la porta e rifare il link.
 ---
 
 ## 5. Credenziali di Accesso di Default
@@ -78,7 +98,7 @@ A questo punto, la piattaforma è completamente operativa.
   - **Password**: `canecane`
 
 - **Account Utente**:
-  - **Email**: `sara@sara.sara`
+  - **Email**: `sara@gmail.com`
   - **Password**: `password`
 
 ---
