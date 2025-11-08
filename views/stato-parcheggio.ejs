@@ -72,7 +72,6 @@
                 <div class="text-center mb-3">
                     <p>Analizza le corse per ottenere suggerimenti su come ottimizzare la distribuzione dei mezzi</p>
                     <button class="btn btn-success px-4" onclick="addestraModello()">Aggiorna Modello</button>
-                    <button class="btn btn-success" onclick="caricaSuggerimenti()">Mostra Suggerimenti</button>
                 </div>
 
                 <div class="card-body">
@@ -364,6 +363,8 @@
                         <p>Per visualizzare i suggerimenti devi addestrare il modello con gli ultimi dati.</p>
                     </div>
                 `;
+                // Riabilita il pulsante se non ci sono dati
+                document.querySelector('button[onclick="addestraModello()"]').disabled = false;
                 return;
             }
 
@@ -412,19 +413,19 @@
             document.getElementById('ml-error-text').textContent =
                 'Errore nell\'addestramento del modello: ' + error.message;
         } finally {
-            button.innerHTML = originalText;
-            button.disabled = false;
+            // Lo stato del pulsante verrà gestito da `mostraSuggerimenti` dopo il caricamento
         }
     }
 
 	function mostraSuggerimenti(data) {
 		const suggestionsEl = document.getElementById('ml-suggestions');
 		const suggestions = data.suggestions || [];
+        const updateButton = document.querySelector('button[onclick="addestraModello()"]');
 
 		let cacheInfo = '';
-
 		let suggestionsHtml = '';
-		if (suggestions.length === 0) {
+
+		if (suggestions.length === 0 && !data.cache_missing) {
 			suggestionsHtml = `
                 <div class="alert alert-success text-center">
                     <h5>Distribuzione Ottimale</h5>
@@ -441,31 +442,37 @@
 			const suggestionsByFascia = fasceOrarie.map(fascia => {
 				const items = suggestions.filter(s => {
 					const hour = new Date(s.timestamp).getHours();
-
-					if (fascia.nome === 'Notte') {
-						return (hour >= fascia.inizio || hour < fascia.fine);
-					} else {
-						return hour >= fascia.inizio && hour < fascia.fine;
-					}
+					if (fascia.nome === 'Notte') return (hour >= fascia.inizio || hour < fascia.fine);
+					return hour >= fascia.inizio && hour < fascia.fine;
 				});
 
 				const grouped = {};
-				items.forEach(s => {
-					if (!grouped[s.parking_name]) grouped[s.parking_name] = [];
-					grouped[s.parking_name].push(s);
-				});
+                items.forEach(s => {
+                    const key = `${s.parking_name}-${s.mezzo_tipo}`;
+                    if (!grouped[key]) {
+                        grouped[key] = { parking_name: s.parking_name, mezzo_tipo: s.mezzo_tipo, suggestions: [] };
+                    }
+                    grouped[key].suggestions.push(s);
+                });
 
 				return {
 					nome: fascia.nome,
-					items: Object.entries(grouped).map(([parking_name, arr]) => {
-						const current_vehicles = arr[arr.length - 1].current_vehicles;
-						const recommended_capacity = Math.max(...arr.map(a => a.recommended_capacity));
-						const vehicles_diff = recommended_capacity - current_vehicles;
+					items: Object.values(grouped).map(group => {
+                        const latest = group.suggestions[group.suggestions.length - 1];
+						const recommended_capacity = Math.max(...group.suggestions.map(a => a.recommended_capacity));
+						const vehicles_diff = recommended_capacity - latest.current_vehicles;
 						const action = vehicles_diff > 0 ? 'ADD' : (vehicles_diff < 0 ? 'REMOVE' : 'OK');
-						const action_text = vehicles_diff === 0
-							? 'Distribuzione ottimale'
-							: `${action === 'ADD' ? 'Aumentare' : 'Ridurre'} a ${recommended_capacity} mezzi (${vehicles_diff > 0 ? '+' : ''}${vehicles_diff})`;
-						return { parking_name, current_vehicles, recommended_capacity, vehicles_diff, action, action_text };
+						const action_text = vehicles_diff === 0 ? 'Distribuzione ottimale' : `${action === 'ADD' ? 'Aumentare' : 'Ridurre'} a ${recommended_capacity} mezzi (${vehicles_diff > 0 ? '+' : ''}${vehicles_diff})`;
+						
+                        return { 
+                            parking_name: group.parking_name,
+                            mezzo_tipo: group.mezzo_tipo,
+                            current_vehicles: latest.current_vehicles, 
+                            recommended_capacity, 
+                            vehicles_diff, 
+                            action, 
+                            action_text 
+                        };
 					})
 				};
 			});
@@ -479,6 +486,7 @@
                             <thead class="table-light">
                                 <tr>
                                     <th>Parcheggio</th>
+                                    <th>Tipo Mezzo</th>
                                     <th>Veicoli attuali</th>
                                     <th>Capacità raccomandata</th>
                                     <th>Variazione</th>
@@ -489,6 +497,7 @@
                                 ${fascia.items.map(s => `
                                     <tr>
                                         <td><strong>${s.parking_name}</strong></td>
+                                        <td><em>${s.mezzo_tipo}</em></td>
                                         <td>${s.current_vehicles}</td>
                                         <td>${s.recommended_capacity}</td>
                                         <td class="fw-bold ${s.action === 'ADD' ? 'text-success' : (s.action === 'REMOVE' ? 'text-danger' : '')}">
@@ -513,28 +522,52 @@
 			plotHtml = `
                 <div class="row text-center mb-4">
                     <div class="col-md-4 mb-3">
-                        <img src="${data.plots.line}" alt="Line Plot" class="img-fluid rounded shadow">
+                        <img src="${data.plots.line}" alt="Line Plot" class="img-fluid rounded shadow plot-image">
                     </div>
                     <div class="col-md-4 mb-3">
-                        <img src="${data.plots.bar}" alt="Bar Plot" class="img-fluid rounded shadow">
+                        <img src="${data.plots.bar}" alt="Bar Plot" class="img-fluid rounded shadow plot-image">
                     </div>
                     <div class="col-md-4 mb-3">
-                        <img src="${data.plots.heatmap}" alt="Heatmap Plot" class="img-fluid rounded shadow">
+                        <img src="${data.plots.heatmap}" alt="Heatmap Plot" class="img-fluid rounded shadow plot-image">
                     </div>
                 </div>
             `;
 		}
 
         if (data.generated_at) {
-			const generatedDate = new Date(data.generated_at);
-			cacheInfo = `
-                <div class="alert alert-light text-center mb-4">
-                    <small class="text-muted">
-                        Suggerimenti generati il ${generatedDate.toLocaleString('it-IT')}, hanno validità per 24h
-                    </small>
-                </div>
-            `;
-		}
+            const generatedDate = new Date(data.generated_at.seconds ? data.generated_at.seconds * 1000 : data.generated_at);
+            const now = new Date();
+            const twentyFourHours = 24 * 60 * 60 * 1000;
+            const timeDifference = now.getTime() - generatedDate.getTime();
+            const nextAvailableDate = new Date(generatedDate.getTime() + twentyFourHours);
+
+            if (timeDifference < twentyFourHours) {
+                updateButton.disabled = true;
+                updateButton.title = `Prossimo addestramento disponibile il ${nextAvailableDate.toLocaleString('it-IT')}`;
+                const hoursRemaining = Math.ceil((twentyFourHours - timeDifference) / (1000 * 60 * 60));
+                cacheInfo = `
+                    <div class="alert alert-light text-center mb-4">
+                        <small class="text-muted">
+                            Suggerimenti generati il ${generatedDate.toLocaleString('it-IT')}.
+                            Prossimo aggiornamento disponibile tra circa ${hoursRemaining} ore.
+                        </small>
+                    </div>
+                `;
+            } else {
+                updateButton.disabled = false;
+                updateButton.title = 'Addestra il modello con i dati più recenti';
+                cacheInfo = `
+                    <div class="alert alert-warning text-center mb-4">
+                        <small class="text-muted">
+                            I suggerimenti sono stati generati più di 24 ore fa (${generatedDate.toLocaleString('it-IT')}). Si consiglia di aggiornare il modello.
+                        </small>
+                    </div>
+                `;
+            }
+        } else {
+            updateButton.disabled = false;
+        }
+
 		suggestionsEl.innerHTML = plotHtml + suggestionsHtml + cacheInfo;
 	}
 

@@ -60,3 +60,13 @@ main {
     justify-self: center;
     border-radius: 10px !important;
 }
+
+.plot-image {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    cursor: pointer;
+}
+
+.plot-image:hover {
+    transform: scale(2.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+}

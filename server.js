@@ -2391,7 +2391,7 @@ app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, re
         res.json(response.data);
     } catch (error) {
         console.error('Errore recupero predizioni:', error);
-        res.status(500).json({ error: 'Errore nel recupero delle predizioni' });
+        res.status(500).json({ error: 'Errore nel recupero delle predizioni, verifica che il servizio AI sia online'});
     }
 });
 
