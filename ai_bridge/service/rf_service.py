@@ -9,6 +9,7 @@ router = APIRouter(tags=["ML Predictions"], prefix="/ml-predictions")
 db = None
 predictor = None
 
+
 @router.on_event("startup")
 async def startup_event():
     global predictor
@@ -37,7 +38,6 @@ async def train_model():
     except Exception as e:
         logging.error(f"Errore addestramento modello: {e}")
         raise HTTPException(status_code=500, detail=f"Errore addestramento modello: {e}")
-
 
 
 @router.get("/park_suggestions")

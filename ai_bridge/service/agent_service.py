@@ -1,4 +1,9 @@
 # service/agent_service.py
+"""
+Questo modulo definisce l'endpoint API principale del chatbot (/chatbot/query).
+Gestisce le richieste in arrivo, l'autenticazione (tramite header),
+la gestione della sessione e l'esecuzione dell'agente AI.
+"""
 import logging
 from fastapi import APIRouter, HTTPException, Header
 from fastapi.concurrency import run_in_threadpool
@@ -9,7 +14,7 @@ from .agent.tools import ChatbotTools
 from .agent.agent import get_mobishare_agent
 
 router = APIRouter(tags=["AI Chatbot"], prefix="/chatbot")
-db = None
+db = None # Istanza globale del database Firestore
 
 
 class ChatQuery(BaseModel):
@@ -23,29 +28,36 @@ async def handle_chatbot_query(
         user_id: str = Header(..., alias="user-id"),
         user_role: str = Header(..., alias="user-role")
 ):
+    """
+    Endpoint principale per la gestione delle query del chatbot.
+
+    Recupera user-id e user-role dagli header, inizializza un agente
+    contestualizzato per quell'utente, esegue la query e salva
+    la cronologia della conversazione su Firestore.
+    """
     try:
         if db is None:
             raise HTTPException(status_code=500, detail="Database non inizializzato")
 
         conversation_id = request_body.conversation_id
-
+        # Se l'ID conversazione non è fornito, prova a recuperarne uno esistente
         if not conversation_id:
             existing_sessions = db.collection("agent_sessions").where("user_id", "==", user_id).limit(1).get()
             for doc in existing_sessions:
                 conversation_id = doc.id
                 break
-
+        # Se ancora non esiste, ne crea uno nuovo
         if not conversation_id:
             conversation_id = f"mobishare_{user_id}_{user_role}"
 
         stable_agent_id = f"mobishare_agent_{user_id}"
 
+        #Inizializzazione dell'Agente
         agent = get_mobishare_agent(
             db=db,
             user_role=user_role,
             user_id=user_id
         )
-
         agent.session_id = conversation_id
         agent.agent_id = stable_agent_id
         contextual_tools = ChatbotTools(db, user_id, user_role)
