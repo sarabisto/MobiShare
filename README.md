@@ -1,5 +1,3 @@
-# MobiShare - Piattaforma di Bike e Scooter Sharing
-
 ![Logo](https://www.uniupo.it/themes/custom/uniupo_2020/uniupo-logo.svg)
 
 ## Università del Piemonte Orientale - Corso di Laurea in Informatica 
