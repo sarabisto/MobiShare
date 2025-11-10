@@ -26,6 +26,7 @@ class ChatbotTools(Toolkit):
     L'accesso agli strumenti è contestuale all'utente (user_id, user_role)
     che interagisce con l'agente.
     """
+
     def __init__(self, db, user_id: str, user_role: str):
         """
         Inizializza il toolkit.
@@ -40,7 +41,7 @@ class ChatbotTools(Toolkit):
         self.user_role = user_role
 
         self.client = genai.Client()
-        self.model_name = "gemini-2.5-flash"
+        self.model_name = "gemini-2.0-flash"
 
         # Registra tutti i metodi come strumenti disponibili per l'agente
         self.register(self.get_user_rides)
@@ -57,7 +58,6 @@ class ChatbotTools(Toolkit):
         self.register(self.get_suspended_users)
         self.register(self.find_users_by_details)
         self.register(self.summarize_ride_feedback)
-
 
     def get_user_rides(self):
         """
@@ -158,14 +158,14 @@ class ChatbotTools(Toolkit):
         analysis_prompt = f"""
         Analizza questi dati di corse e fornisci insights in italiano:
         {json.dumps(rides, default=str, ensure_ascii=False)}
-        
+
         Cerca pattern su:
         - Orari preferiti per le corse
         - Tipi di mezzo preferiti
         - Parcheggi più utilizzati
         - Consumo di credito medio
         - Suggerimenti per ottimizzare le spese
-        
+
         Fornisci una risposta strutturata ma naturale.
         """
 
@@ -192,7 +192,7 @@ class ChatbotTools(Toolkit):
             return {"success": False, "error": "Accesso negato. Funzione riservata agli utenti."}
 
         try:
-            #recupera dati utente
+            # recupera dati utente
             user_ref = self.db.collection('users').document(self.user_id)
             user_doc = user_ref.get()
             if not user_doc.exists:
@@ -205,7 +205,7 @@ class ChatbotTools(Toolkit):
                        .where('userId', '==', self.user_id))
                       .where('status', '==', 'in_riepilogo'))
                      .limit(1))
-            #recupera pagamenti in sospeso
+            # recupera pagamenti in sospeso
             pending_ride_snapshot = query.get()
             pending_ride = None
             if pending_ride_snapshot:
@@ -515,7 +515,7 @@ class ChatbotTools(Toolkit):
         if not search_result.get("success"):
             return search_result
 
-        found_users = search_result.get("users",[])
+        found_users = search_result.get("users", [])
         if len(found_users) == 0:
             return {"success": False,
                     "error": f"Nessun utente trovato con i criteri forniti (Nome: {nome}, Email: {email})."}
@@ -532,7 +532,8 @@ class ChatbotTools(Toolkit):
         if result.get("success"):
             result["message"] = f"Utente '{nome}' (ID: {id_user}) sbloccato con successo."
         else:
-            result["error"] = f"Impossibile sbloccare '{nome}' (ID: {id_user}). Motivo: {result.get('error','Errore sconosciuto')}"
+            result[
+                "error"] = f"Impossibile sbloccare '{nome}' (ID: {id_user}). Motivo: {result.get('error', 'Errore sconosciuto')}"
 
         return result
 
@@ -632,9 +633,9 @@ class ChatbotTools(Toolkit):
             Rispondi in italiano e identifica:
             1.  **Parcheggi di partenza:** Quali 'startParkingId' sono più popolari? (Alta domanda, qui servono più mezzi).
             2.  **Parcheggi di arrivo:** Quali 'endParkingId' sono più popolari? (I mezzi si accumulano qui e potrebbero dover essere ridistribuiti).
-            3.  **Orari di Punta:** Ci sono orari specifici (es. mattina, sera) in cui la domanda esplode?
+            3.  **Orari di Punta:**Analizza ESPLICITAMENTE il dizionario 'rides_by_hour_of_day'. La chiave è l'ora (0-23), il valore è il numero di corse. Identifica le ore specifiche con il maggior numero di partenze (es. "picco alle 9:00" o "domanda alta tra le 17:00 e le 19:00").
             4.  **Mezzi Preferiti:** I 'vehicleType' più usati in queste zone.
-            5.  **Suggerimento Azionabile:** Un breve riepilogo per il gestore (es. "Sposta 5 monopattini dal parcheggio Y [accumulo] al parcheggio X [hotspot] ogni mattina alle 8:00").
+            5.  **Suggerimento Azionabile:** Un breve riepilogo per il gestore che COMBINI i parcheggi (punto 1 e 2) e gli orari (punto 3). (es. "Sposta 5 monopattini dal parcheggio Y [accumulo] al parcheggio X [hotspot] ogni mattina prima delle 9:00 [orario di punta]").
 
             Fornisci una risposta strutturata ma naturale.
             """
@@ -650,20 +651,39 @@ class ChatbotTools(Toolkit):
                         "error": "Errore database: è necessario un indice per questa query. Contatta l'amministratore per creare un indice sulla collezione 'rides' per il campo 'startTime'."}
             return {"success": False, "error": f"Impossibile completare l'analisi: {e}"}
 
-    def _get_sentiment_from_llm(self, comment_text: str):
+    def _get_sentiment_from_llm(self, comments_batch: dict):
         """
-        Helper (privato) per chiamare l'LLM per un singolo commento.
-        Restituisce un dizionario con l'analisi.
+        Helper (privato) per chiamare l'LLM per un BATCH di commenti.
+        Input: {"ride_id_1": "commento 1", "ride_id_2": "commento 2"}
+        Output: {"ride_id_1": {analisi...}, "ride_id_2": {analisi...}}
         """
-        prompt = f"""
-        Analizza il sentimento del seguente commento: "{comment_text}"
 
-        Restituisci la tua analisi ESCLUSIVAMENTE in formato JSON con 
-        le seguenti chiavi:
+        # Se il batch è vuoto, non fare nulla
+        if not comments_batch:
+            return {}
+
+        comments_json = json.dumps(comments_batch, indent=2, ensure_ascii=False)
+
+        prompt = f"""
+        Analizza il sentimento di un batch di commenti.
+        L'input è un oggetto JSON dove la chiave è il 'ride_id' e il valore è il 'comment_text'.
+
+        INPUT BATCH:
+        {comments_json}
+
+        Restituisci la tua analisi ESCLUSIVAMENTE in formato JSON.
+        L'output deve essere un oggetto JSON dove le chiavi sono gli STESSI 'ride_id' dell'input.
+        Il valore per ogni chiave deve essere un oggetto JSON con la seguente struttura:
         - "sentiment": (stringa) "Positivo", "Negativo", o "Neutro".
         - "key_topics": (lista di stringhe) 1-3 argomenti chiave.
         - "summary": (stringa) Una breve frase che riassume il commento.
+
+        Se non riesci ad analizzare un commento specifico, usa questo valore per quel 'ride_id':
+        {{"sentiment": "Errore", "key_topics": [], "summary": "Analisi fallita"}}
+
+        Assicurati che l'output sia un singolo oggetto JSON valido.
         """
+
         try:
             response = self.client.models.generate_content(
                 model=self.model_name,
@@ -674,21 +694,27 @@ class ChatbotTools(Toolkit):
             return analysis_data
 
         except Exception as e:
-            logger.error(f"Errore analisi singolo commento: {e}")
-            return {"sentiment": "Errore", "key_topics": [], "summary": str(e)}
+            logger.error(f"Errore analisi BATCH commenti: {e}")
+            error_result = {}
+            for ride_id in comments_batch.keys():
+                error_result[ride_id] = {"sentiment": "Errore", "key_topics": [], "summary": str(e)}
+            return error_result
 
     def summarize_ride_feedback(self):
         """
         Analizza i feedback (dal campo 'feedback' nella
         collezione 'rides') e restituisce un riepilogo aggregato.
-        Salva le analisi nella corsa per evitare ricalcoli.
+        Usa un'unica chiamata batch all'LLM per efficienza.
         """
         if self.user_role != 'gestore':
             return {"success": False, "error": "Accesso negato. Funzione riservata ai gestori."}
 
         try:
+            analysis_collection_name = "ride_analysis"
+            analysis_collection = self.db.collection(analysis_collection_name)
+
             query = self.db.collection('rides')
-            query = query.where('feedback', '!=', "")  # Cerca solo corse con feedback
+            query = query.where('feedback', '!=', "")
             query = query.order_by('startTime', direction=firestore.Query.DESCENDING).limit(50)
 
             feedback_snapshot = query.stream()
@@ -703,33 +729,55 @@ class ChatbotTools(Toolkit):
 
             rides_to_process = list(feedback_snapshot)
             total_feedback = len(rides_to_process)
-            newly_analyzed_count = 0
 
             if total_feedback == 0:
-                return {"success": True, "message": f"Nessun feedback trovato"}
+                return {"success": True, "message": "Nessun feedback trovato"}
 
             logger.info(f"Trovati {total_feedback} feedback. Avvio analisi...")
 
+            comments_to_analyze_batch = {}
+            all_analyses_for_report = []
+
+            # Separa le analisi esistenti da quelle da generare
             for doc in rides_to_process:
                 data = doc.to_dict()
-                analysis = data.get("sentiment_analysis")
                 comment = data.get("feedback")
+                ride_id = doc.id
 
-                final_analysis_data = None
+                analysis_doc_ref = analysis_collection.document(ride_id)
+                analysis_doc = analysis_doc_ref.get()
 
-                if analysis:
-                    final_analysis_data = analysis
+                if analysis_doc.exists:
+                    # Analisi già presente, la usiamo per il report
+                    all_analyses_for_report.append(analysis_doc.to_dict())
                 elif comment:
-                    final_analysis_data = self._get_sentiment_from_llm(comment)
-                    newly_analyzed_count += 1
+                    # Analisi NON presente, la aggiungiamo al batch
+                    comments_to_analyze_batch[ride_id] = comment
 
+            newly_analyzed_count = len(comments_to_analyze_batch)
+
+            #Chiamata Batch
+            if newly_analyzed_count > 0:
+                logger.info(f"Invio di {newly_analyzed_count} nuovi commenti all'LLM in un unico batch...")
+
+                # Chiama il nuovo helper batch UNA SOLA VOLTA
+                new_analyses_results = self._get_sentiment_from_llm(comments_to_analyze_batch)
+
+                #Salva i nuovi risultati
+                for ride_id, analysis_data in new_analyses_results.items():
                     try:
-                        doc.reference.update({
-                            "sentiment_analysis": final_analysis_data
-                        })
-                    except Exception as e:
-                        logger.error(f"Impossibile salvare l'analisi per ride {doc.id}: {e}")
+                        # Salva la nuova analisi in Firestore
+                        analysis_collection.document(ride_id).set(analysis_data)
+                        # Aggiungi al report
+                        all_analyses_for_report.append(analysis_data)
 
+                    except Exception as e:
+                        logger.error(f"Impossibile salvare l'analisi batch per ride {ride_id}: {e}")
+                        # Aggiungiamo comunque un'analisi di errore per il conteggio
+                        all_analyses_for_report.append({"sentiment": "Errore", "key_topics": [], "summary": str(e)})
+
+            # Questa lista contiene ESATTAMENTE 'total_feedback' (50) elementi
+            for final_analysis_data in all_analyses_for_report:
                 if final_analysis_data and "sentiment" in final_analysis_data:
                     sentiment = final_analysis_data.get("sentiment")
                     if sentiment in topic_counts:
@@ -755,7 +803,7 @@ class ChatbotTools(Toolkit):
             logger.error(f"Errore riepilogo feedback (rides): {e}")
             if "FAILED_PRECONDITION" in str(e) or "missing an index" in str(e):
                 return {"success": False,
-                        "error": "Errore DB: Manca un indice. Chiedi all'admin di creare un indice su 'rides' per (endTime [DESC], feedback [ASC])."}
+                        "error": "Errore DB: Manca un indice. Chiedi all'admin di creare un indice su 'rides' per (startTime [DESC], feedback [ASC])."}
             return {"success": False, "error": f"Impossibile creare il riepilogo: {e}"}
 
     def _get_llm_analysis(self, prompt: str):
