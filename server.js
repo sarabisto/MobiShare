@@ -490,33 +490,43 @@ app.get('/rides', async (req, res) => {
     }
 
     try {
-        // Recupera tutte le corse dell'utente
-        const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+        // Recupera le ultime 50 corse dell'utente, ordinate dalla più recente
+        const ridesSnapshot = await db.collection('rides')
+            .where('userId', '==', req.user.uid)
+            .orderBy('startTime', 'desc')
+            .limit(50)
+            .get();
+
+        const rides = ridesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         
         const ridesConDettagli = await Promise.all(
             rides.map(async (ride) => {
                 const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
                     firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioPartenza),
-                    ride.parcheggioArrivo ? 
-                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) : 
+                    ride.parcheggioArrivo ?
+                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) :
                         Promise.resolve([])
                 ]);
 
+                // converto il timestamp in una stringa ISO per il template
+                let startTimeString = ride.startTime;
+                if (ride.startTime && typeof ride.startTime.toDate === 'function') {
+                    startTimeString = ride.startTime.toDate().toISOString();
+                }
+
                 return {
                     ...ride,
-                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ? 
-                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` : 
+                    startTime: startTimeString,
+                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ?
+                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` :
                         `Parcheggio ${ride.parcheggioPartenza}`,
-                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ? 
-                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` : 
+                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ?
+                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` :
                         (ride.parcheggioArrivo ? `Parcheggio ${ride.parcheggioArrivo}` : null)
                 };
             })
         );
-
-        // Ordina dalla più recente alla più vecchia
-        ridesConDettagli.sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
-
+		
         res.render('rides', {
             title: 'Le mie corse - MobiShare',
             currentPage: 'my-rides',
