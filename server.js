@@ -483,6 +483,7 @@ app.get('/rate', async (req, res) => {
 		return res.redirect('/rate');
 	}
 });
+
 app.get('/rides', async (req, res) => {
     if (!req.user) {
         return res.redirect('/login');
@@ -492,7 +493,6 @@ app.get('/rides', async (req, res) => {
         // Recupera tutte le corse dell'utente
         const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
         
-        // Arricchisci i dati con i nomi dei parcheggi
         const ridesConDettagli = await Promise.all(
             rides.map(async (ride) => {
                 const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
@@ -515,7 +515,7 @@ app.get('/rides', async (req, res) => {
         );
 
         // Ordina dalla più recente alla più vecchia
-        ridesConDettagli.sort((a, b) => b.startTime.toDate() - a.startTime.toDate());
+        ridesConDettagli.sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
 
         res.render('rides', {
             title: 'Le mie corse - MobiShare',
