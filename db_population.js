@@ -23,8 +23,14 @@ class MobiShareRideGenerator {
 			{tipo: 'Bicicletta Elettrica', elettrico: true},
 			{tipo: 'Bicicletta', elettrico: false}
 		];
-		
 		this.stati = ['completata', 'completata_automatica'];
+		this.userIds = [
+			"BgiEpyek5aNSdofKxPZTvciNGD12",
+			"IvrLKrUEzahHsTl3muPNx26rQON2",
+			"nbScdde3FjONznjUmlBQfBVlckB2",
+			"wXVMMCMAKkbECbh0tjuTJFO0HZK2",
+			"user_1", "user_2", "user_3", "user_4"
+		];
 		this.mezzi = [];
 		this.rides = [];
 		this.feedbacks = [
@@ -109,7 +115,7 @@ class MobiShareRideGenerator {
 	generaCorsaSimulata(rideId, giorno) {
 		const startTime = this.generaOrarioCorsa(giorno);
 		const parcheggioPartenzaId = this.scegliParcheggioPartenza(startTime);
-		const userId = `user_${Math.ceil(Math.random() * 10)}`;
+		const userId = this.userIds[Math.floor(Math.random() * this.userIds.length)];
 		const mezzo = this.prendiMezzo(parcheggioPartenzaId, userId);
 		if (!mezzo) return null;
 		
