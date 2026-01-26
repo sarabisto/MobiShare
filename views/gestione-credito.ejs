@@ -82,7 +82,7 @@
 		document.getElementById('stripePaymentModal').addEventListener('show.bs.modal', function() {
 			stripeManager.initializePayment(
 				currentAmount,
-				currentAmount,
+				1000,
 				currentAmount,
 				'Conferma la ricarica del tuo credito di € ' + currentAmount.toFixed(2)
 			);

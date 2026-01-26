@@ -21,10 +21,9 @@
                     <div class="input-group">
                         <span class="input-group-text">€</span>
                         <input type="number" class="form-control ricarica-input" id="stripeAmountInput"
-                               min="0.01" max="100" step="0.01" value="5.00" required>
+                               step="0.01" required>
                     </div>
                     <div class="form-text" id="amountHelpText">
-                        Importo minimo: € 0.01 | Massimo: € 100
                     </div>
                 </div>
 
@@ -37,8 +36,12 @@
                     </div>
 
                     <button type="submit" id="stripeSubmitButton" class="btn btn-success w-100 py-2">
-                        <span id="stripeButtonText">Paga € <span id="stripeAmountDisplay">5.00</span></span>
-                        <span id="stripeSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                        <span id="stripeButtonContent">
+                            Paga € <span id="stripeAmountDisplay"></span>
+                        </span>
+                        <span id="stripeButtonLoading" class="d-none">
+                            <span class="spinner-border spinner-border-sm" role="status"></span> Elaborazione...
+                        </span>
                     </button>
                 </form>
             </div>

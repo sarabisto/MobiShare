@@ -93,7 +93,6 @@ class StripePaymentManager {
 	
 	handleCardChange(event) {
 		const displayError = document.getElementById('stripeCardErrors');
-		const submitBtn = document.getElementById('stripeSubmitButton');
 		
 		if (event.error) {
 			displayError.textContent = event.error.message;
@@ -142,9 +141,13 @@ class StripePaymentManager {
 		this.currentAmount = amount;
 		
 		const submitBtn = document.getElementById('stripeSubmitButton');
+		const btnContent = document.getElementById('stripeButtonContent');
+		const btnLoading = document.getElementById('stripeButtonLoading');
+		
 		if (submitBtn) {
 			submitBtn.disabled = true;
-			submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Verifica...';
+			if (btnContent) btnContent.classList.add('d-none');
+			if (btnLoading) btnLoading.classList.remove('d-none');
 		}
 		
 		try {
@@ -163,7 +166,8 @@ class StripePaymentManager {
 			
 			if (submitBtn) {
 				submitBtn.disabled = false;
-				submitBtn.textContent = 'Paga € ' + amount.toFixed(2);
+				if (btnContent) btnContent.classList.remove('d-none');
+				if (btnLoading) btnLoading.classList.add('d-none');
 			}
 			
 		} catch (error) {
@@ -270,11 +274,16 @@ class StripePaymentManager {
 	enablePaymentButtons() {
 		const submitBtn = document.getElementById('stripeSubmitButton');
 		const proceedBtn = document.getElementById('proceedPaymentBtn');
+		const btnContent = document.getElementById('stripeButtonContent');
+		const btnLoading = document.getElementById('stripeButtonLoading');
 		
 		if (submitBtn) {
 			submitBtn.disabled = false;
 			submitBtn.classList.remove('btn-secondary');
 			submitBtn.classList.add('btn-success');
+			
+			if (btnContent) btnContent.classList.remove('d-none');
+			if (btnLoading) btnLoading.classList.add('d-none');
 		}
 		
 		if (proceedBtn) {
@@ -331,12 +340,15 @@ class StripePaymentManager {
 		this.showCardError('');
 		
 		const submitBtn = document.getElementById('stripeSubmitButton');
+		const btnContent = document.getElementById('stripeButtonContent');
+		const btnLoading = document.getElementById('stripeButtonLoading');
+		
 		if (submitBtn) {
 			submitBtn.disabled = false;
-			const buttonText = document.getElementById('stripeButtonText');
-			const spinner = document.getElementById('stripeSpinner');
-			if (buttonText) buttonText.textContent = 'Paga € ' + (document.getElementById('stripeAmountDisplay')?.textContent || '0.00');
-			if (spinner) spinner.classList.add('d-none');
+			if (btnContent) btnContent.classList.remove('d-none');
+			if (btnLoading) btnLoading.classList.add('d-none');
+			
+			this.updateAmountDisplay(this.currentAmount || document.getElementById('stripeAmountInput')?.value);
 		}
 		
 		this.paymentVerified = false;
@@ -373,19 +385,30 @@ class StripePaymentManager {
 		if (amountInput) {
 			amountInput.min = minAmount;
 			amountInput.max = maxAmount;
-			amountInput.value = defaultAmount;
+			amountInput.value = defaultAmount.toFixed(2);
+			if (minAmount === maxAmount) {
+				amountInput.readOnly = true;
+			} else {
+				amountInput.readOnly = false;
+			}
+			
 			this.updateAmountDisplay(defaultAmount);
 		}
 		
 		if (helpText) {
-			helpText.textContent = `Importo minimo: € ${minAmount.toFixed(2)} | Massimo: € ${maxAmount.toFixed(2)}`;
+			if (minAmount === maxAmount) {
+				helpText.textContent = `Importo fisso: € ${minAmount.toFixed(2)}`;
+			} else {
+				helpText.textContent = `Importo minimo: € ${minAmount.toFixed(2)} | Massimo: € ${maxAmount.toFixed(2)}`;
+			}
 		}
-		
-		if (infoAlert && infoMessage) {
-			infoAlert.innerHTML = `<span class="material-icons me-2">info</span>${infoMessage}`;
-			infoAlert.classList.remove('d-none');
-		} else if (infoAlert) {
-			infoAlert.classList.add('d-none');
+		if (infoAlert) {
+			if (infoMessage) {
+				infoAlert.innerHTML = `<span class="material-icons me-2">info</span>${infoMessage}`;
+				infoAlert.classList.remove('d-none');
+			} else {
+				infoAlert.classList.add('d-none');
+			}
 		}
 	}
 }
@@ -401,3 +424,14 @@ function initializeStripePayment(stripePublishableKey) {
 	
 	return stripePaymentManager;
 }
+
+document.addEventListener('hidden.bs.modal', function () {
+	const openModals = document.querySelectorAll('.modal.show');
+	
+	if (openModals.length === 0) {
+		document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+		document.body.classList.remove('modal-open');
+		document.body.style.overflow = '';
+		document.body.style.paddingRight = '';
+	}
+});
