@@ -195,18 +195,32 @@ const checkAuth = async (req, res, next) => {
 	next();
 };
 
-const requireGestore = (req, res, next) => {
+const requireLogged = (req, res, next) => {
 	if (!req.user) {
-		req.session.error = 'Accesso non autorizzato. Effettua il login.';
+		req.session.error = 'Devi effettuare l\'accesso per poter svolgere questa operazione.';
 		return res.redirect('/login');
 	}
-	
-	if (req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori del sistema.';
-		return res.redirect('/');
-	}
-	
 	next();
+};
+
+const requireAttivo = (req, res, next) => {
+	requireLogged(req, res, () => {
+		if (req.user.stato_profilo !== 'attivo') {
+			req.session.error = 'Devi avere un profilo attivo per poter usare questa funzione.';
+			return res.redirect('/');
+		}
+		next();
+	});
+};
+
+const requireGestore = (req, res, next) => {
+	requireLogged(req, res, () => {
+		if (req.user.ruolo !== 'gestore') {
+			req.session.error = 'Accesso riservato ai gestori.';
+			return res.redirect('/');
+		}
+		next();
+	});
 };
 
 app.use(checkAuth);
@@ -344,7 +358,7 @@ app.get('/reset-password', (req, res) => {
 	});
 });
 
-app.get('/gestione-credito', async (req, res) => {
+app.get('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
@@ -372,7 +386,7 @@ app.get('/gestione-credito', async (req, res) => {
 	}
 });
 
-app.post('/gestione-credito', async (req, res) => {
+app.post('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
@@ -543,7 +557,7 @@ app.get('/rides', async (req, res) => {
         });
     }
 });
-app.get('/shop', async (req, res) => {
+app.get('/shop', requireAttivo, async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
 		const shopItems = shopSnap.docs.map(doc => ({
@@ -560,9 +574,9 @@ app.get('/shop', async (req, res) => {
 });
 
 app.post('/shop/redeem', async (req, res) => {
-	if (!req.user) {
+/*	if (!req.user) {
 		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
-	}
+	}*/
 	
 	try {
 		const { pacchettoId } = req.body;
@@ -1316,8 +1330,8 @@ app.post('/gestione-credito-sospeso',async (req, res) =>{
 	}
 });
 
-app.get('/corsa-attiva', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
+app.get('/corsa-attiva', requireAttivo, async (req, res) => {
+	//if (!req.user) return res.redirect('/login');
 	
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
@@ -1342,11 +1356,7 @@ app.get('/corsa-attiva', async (req, res) => {
 	}
 });
 
-app.get('/avvia-corsa', async (req, res) => {
-	if (!req.user) {
-		return res.redirect('/login');
-	}
-	
+app.get('/avvia-corsa', requireAttivo, async (req, res) => {
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
 		const corsaAttiva = rides.find(ride => ['attiva', 'in_riepilogo'].includes(ride.status));
@@ -1461,12 +1471,12 @@ app.post('/avvia-corsa', async (req, res) => {
 	}
 });
 
-app.post('/termina-corsa', async (req, res) => {
+app.post('/termina-corsa', requireAttivo,async (req, res) => {
 	const uid = req.user?.uid;
 	
-	if (!uid) {
+	/*if (!uid) {
 		return res.redirect('/login');
-	}
+	}*/
 	
 	try {
 		const ridesAttive = await firestoreHelpers.getWhere('rides', 'userId', '==', uid);
@@ -1627,8 +1637,8 @@ async function gestisciScadenzaCorsa(rideId) {
 	}
 }
 
-app.get('/riepilogo-corsa', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
+app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
+	//if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
 	if (!rideId) {
@@ -1727,11 +1737,11 @@ app.get('/riepilogo-corsa', async (req, res) => {
 	}
 });
 
-app.post('/conferma-termine-corsa', async (req, res) => {
+app.post('/conferma-termine-corsa', requireAttivo, async (req, res) => {
 	const { rideId, parcheggioArrivo, feedback, danni, dannoAltro } = req.body;
 	const uid = req.user?.uid;
 	
-	if (!uid) return res.redirect('/login');
+	//if (!uid) return res.redirect('/login');
 	if (!rideId) {
 		req.session.error = 'ID corsa mancante';
 		return res.redirect('/avvia-corsa');

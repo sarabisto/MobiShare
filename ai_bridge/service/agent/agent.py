@@ -8,6 +8,8 @@ from agno.agent import Agent
 from agno.models.google import Gemini
 from .agent_config import AGENT_IDENTITY, RESPONSE_SYSTEM_PROMPT
 from agno.db.firestore import FirestoreDb
+from agno.tools.reasoning import ReasoningTools
+
 # Inizializza il modello LLM (Gemini) usando la chiave API dall'ambiente
 gemini_llm = Gemini(
     api_key=os.getenv('GEMINI_API_KEY')
@@ -48,7 +50,7 @@ def get_mobishare_agent(db=None, user_role=None, user_id=None):
 
         Sei autorizzato a usare i tool forniti per rispondere.
         """,
-        tools=[ChatbotTools],
+        tools=[ChatbotTools, ReasoningTools],
         enable_agentic_memory=True,
         add_memories_to_context=True,
         add_history_to_context=True,
