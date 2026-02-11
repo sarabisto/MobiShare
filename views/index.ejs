@@ -125,7 +125,7 @@
                             </div>
                             <div class="col-md-6 p-4 d-flex align-items-center justify-content-between">
                                 <h3 class="mb-0">Status:</h3>
-                                <div class="value"><%= user.stato_profilo || 'N/A' %></div>
+                                <div class="value"><%= user.stato_profilo ? user.stato_profilo.toUpperCase() : 'N/A' %></div>
                             </div>
                         </div>
                     </div>
