@@ -42,20 +42,25 @@
 
                             <div class="message-text">
                                 Ciao <strong><%= user.nome || user.email %></strong>! 👋<br>
-                                Sono il tuo assistente virtuale MobiShare. Posso aiutarti con:
-                                <ul class="mb-2">
-
-                                    <li>Le tue corse e statistiche di utilizzo</li>
-
-                                    <li>Gestione crediti e storico pagamenti</li>
-
-                                    <li>Informazioni sui mezzi disponibili</li>
-
-                                    <li>Analisi dei tuoi pattern di utilizzo</li>
-
-                                    <li>Assistenza generale sul servizio</li>
-
-                                </ul>
+                                Sono il tuo assistente virtuale MobiShare.
+                                <% if (user.ruolo === 'gestore') { %>
+                                    Posso aiutarti con:
+                                    <ul class="mb-2">
+                                        <li>Analisi del posizionamento dei veicoli</li>
+                                        <li>Riepilogo dei feedback degli utenti</li>
+                                        <li>Gestione degli utenti (sospesi, ricerca)</li>
+                                        <li>Monitoraggio dei danni segnalati</li>
+                                    </ul>
+                                <% } else { %>
+                                    Posso aiutarti con:
+                                    <ul class="mb-2">
+                                        <li>Le tue corse e statistiche di utilizzo</li>
+                                        <li>Gestione crediti e storico pagamenti</li>
+                                        <li>Informazioni sui mezzi disponibili</li>
+                                        <li>Analisi dei tuoi pattern di utilizzo</li>
+                                        <li>Assistenza generale sul servizio</li>
+                                    </ul>
+                                <% } %>
                                 Cosa posso fare per te oggi?
                             </div>
                         </div>
@@ -81,25 +86,42 @@
                     <div class="chat-suggestions mt-2">
                         <small class="text-muted d-block mb-1">Suggerimenti rapidi:</small>
                         <div class="d-flex flex-wrap gap-1">
-
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mostrami le mie corse recenti')">
-                                Corse recenti
-                            </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quanti punti mobilità ho? come posso guadagnarli?')">
-                                Punti mobilità
-                            </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Analizza le mie abitudini di viaggio')">
-                                Analisi utilizzo
-                            </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quali mezzi può fornire mobishare?')">
-                                Mezzi disponibili
-                            </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Come posso ricaricare il mio account?')">
-                                Ricarica account
-                            </button>
-                            <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mi hanno sospeso l\'account, cosa posso fare?')">
-                                Account sospeso
-                            </button>
+                            <% if (user.ruolo === 'gestore') { %>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Analizza il posizionamento dei mezzi negli ultimi 3 giorni')">
+                                    Posizionamento mezzi
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mostrami gli utenti sospesi')">
+                                    Utenti sospesi
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Cerca l\'utente con email example@email.com')">
+                                    Cerca utente
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Ci sono nuovi danni segnalati?')">
+                                    Danni recenti
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Fai un riepilogo dei feedback delle corse dell\'ultima settimana')">
+                                    Feedback corse
+                                </button>
+                            <% } else { %>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mostrami le mie corse recenti')">
+                                    Corse recenti
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quanti punti mobilità ho? come posso guadagnarli?')">
+                                    Punti mobilità
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Analizza le mie abitudini di viaggio')">
+                                    Analisi utilizzo
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Quali mezzi può fornire mobishare?')">
+                                    Mezzi disponibili
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Come posso ricaricare il mio account?')">
+                                    Ricarica account
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="insertSuggestion('Mi hanno sospeso l\'account, cosa posso fare?')">
+                                    Account sospeso
+                                </button>
+                            <% } %>
                         </div>
                     </div>
                 </div>
@@ -274,4 +296,3 @@
 </script>
 
 <%- include('partials/footer') %>
-

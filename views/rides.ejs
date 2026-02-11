@@ -6,7 +6,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
 
 <main class="container mt-5 mb-5 flex-grow-1">
-    <h1 class="page-title text-center mb-4">Cronologia delle mie corse</h1>
+    <h1 class="page-title text-center mb-4">Cronologia delle ultime corse</h1>
 
     <div class="card shadow rounded-4 p-4">
         <% if (rides && rides.length > 0) { %>
@@ -26,7 +26,15 @@
                     <% rides.forEach(ride => { %>
                         <tr>
                             <td>
-                                <%= ride.startTime.toDate().toLocaleString('it-IT', {
+                                <%
+                                let dateToShow;
+                                if (ride.startTime && typeof ride.startTime.toDate === 'function') {
+                                    dateToShow = ride.startTime.toDate();
+                                } else {
+                                    dateToShow = new Date(ride.startTime);
+                                }
+                                %>
+                                <%= dateToShow.toLocaleString('it-IT', {
                                     day: '2-digit',
                                     month: '2-digit',
                                     year: 'numeric',

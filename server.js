@@ -195,18 +195,32 @@ const checkAuth = async (req, res, next) => {
 	next();
 };
 
-const requireGestore = (req, res, next) => {
+const requireLogged = (req, res, next) => {
 	if (!req.user) {
-		req.session.error = 'Accesso non autorizzato. Effettua il login.';
+		req.session.error = 'Devi effettuare l\'accesso per poter svolgere questa operazione.';
 		return res.redirect('/login');
 	}
-	
-	if (req.user.ruolo !== 'gestore') {
-		req.session.error = 'Accesso riservato ai gestori del sistema.';
-		return res.redirect('/');
-	}
-	
 	next();
+};
+
+const requireAttivo = (req, res, next) => {
+	requireLogged(req, res, () => {
+		if (req.user.stato_profilo !== 'attivo') {
+			req.session.error = 'Devi avere un profilo attivo per poter usare questa funzione.';
+			return res.redirect('/');
+		}
+		next();
+	});
+};
+
+const requireGestore = (req, res, next) => {
+	requireLogged(req, res, () => {
+		if (req.user.ruolo !== 'gestore') {
+			req.session.error = 'Accesso riservato ai gestori.';
+			return res.redirect('/');
+		}
+		next();
+	});
 };
 
 app.use(checkAuth);
@@ -344,7 +358,7 @@ app.get('/reset-password', (req, res) => {
 	});
 });
 
-app.get('/gestione-credito', async (req, res) => {
+app.get('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
@@ -372,7 +386,7 @@ app.get('/gestione-credito', async (req, res) => {
 	}
 });
 
-app.post('/gestione-credito', async (req, res) => {
+app.post('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
@@ -483,40 +497,50 @@ app.get('/rate', async (req, res) => {
 		return res.redirect('/rate');
 	}
 });
+
 app.get('/rides', async (req, res) => {
     if (!req.user) {
         return res.redirect('/login');
     }
 
     try {
-        // Recupera tutte le corse dell'utente
-        const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
+        // Recupera le ultime 50 corse dell'utente, ordinate dalla più recente
+        const ridesSnapshot = await db.collection('rides')
+            .where('userId', '==', req.user.uid)
+            .orderBy('startTime', 'desc')
+            .limit(50)
+            .get();
+
+        const rides = ridesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         
-        // Arricchisci i dati con i nomi dei parcheggi
         const ridesConDettagli = await Promise.all(
             rides.map(async (ride) => {
                 const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
                     firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioPartenza),
-                    ride.parcheggioArrivo ? 
-                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) : 
+                    ride.parcheggioArrivo ?
+                        firestoreHelpers.getWhere('parcheggi', 'id', '==', ride.parcheggioArrivo) :
                         Promise.resolve([])
                 ]);
 
+                // converto il timestamp in una stringa ISO per il template
+                let startTimeString = ride.startTime;
+                if (ride.startTime && typeof ride.startTime.toDate === 'function') {
+                    startTimeString = ride.startTime.toDate().toISOString();
+                }
+
                 return {
                     ...ride,
-                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ? 
-                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` : 
+                    startTime: startTimeString,
+                    parcheggioPartenzaNome: parcheggioPartenza.length > 0 ?
+                        `${parcheggioPartenza[0].nome} - ${parcheggioPartenza[0].via}` :
                         `Parcheggio ${ride.parcheggioPartenza}`,
-                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ? 
-                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` : 
+                    parcheggioArrivoNome: parcheggioArrivo.length > 0 ?
+                        `${parcheggioArrivo[0].nome} - ${parcheggioArrivo[0].via}` :
                         (ride.parcheggioArrivo ? `Parcheggio ${ride.parcheggioArrivo}` : null)
                 };
             })
         );
-
-        // Ordina dalla più recente alla più vecchia
-        ridesConDettagli.sort((a, b) => b.startTime.toDate() - a.startTime.toDate());
-
+		
         res.render('rides', {
             title: 'Le mie corse - MobiShare',
             currentPage: 'my-rides',
@@ -533,7 +557,7 @@ app.get('/rides', async (req, res) => {
         });
     }
 });
-app.get('/shop', async (req, res) => {
+app.get('/shop', requireAttivo, async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
 		const shopItems = shopSnap.docs.map(doc => ({
@@ -550,9 +574,9 @@ app.get('/shop', async (req, res) => {
 });
 
 app.post('/shop/redeem', async (req, res) => {
-	if (!req.user) {
+/*	if (!req.user) {
 		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
-	}
+	}*/
 	
 	try {
 		const { pacchettoId } = req.body;
@@ -1306,8 +1330,8 @@ app.post('/gestione-credito-sospeso',async (req, res) =>{
 	}
 });
 
-app.get('/corsa-attiva', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
+app.get('/corsa-attiva', requireAttivo, async (req, res) => {
+	//if (!req.user) return res.redirect('/login');
 	
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
@@ -1332,11 +1356,7 @@ app.get('/corsa-attiva', async (req, res) => {
 	}
 });
 
-app.get('/avvia-corsa', async (req, res) => {
-	if (!req.user) {
-		return res.redirect('/login');
-	}
-	
+app.get('/avvia-corsa', requireAttivo, async (req, res) => {
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
 		const corsaAttiva = rides.find(ride => ['attiva', 'in_riepilogo'].includes(ride.status));
@@ -1451,12 +1471,12 @@ app.post('/avvia-corsa', async (req, res) => {
 	}
 });
 
-app.post('/termina-corsa', async (req, res) => {
+app.post('/termina-corsa', requireAttivo,async (req, res) => {
 	const uid = req.user?.uid;
 	
-	if (!uid) {
+	/*if (!uid) {
 		return res.redirect('/login');
-	}
+	}*/
 	
 	try {
 		const ridesAttive = await firestoreHelpers.getWhere('rides', 'userId', '==', uid);
@@ -1617,8 +1637,8 @@ async function gestisciScadenzaCorsa(rideId) {
 	}
 }
 
-app.get('/riepilogo-corsa', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
+app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
+	//if (!req.user) return res.redirect('/login');
 	
 	const rideId = req.query.rideId;
 	if (!rideId) {
@@ -1717,11 +1737,11 @@ app.get('/riepilogo-corsa', async (req, res) => {
 	}
 });
 
-app.post('/conferma-termine-corsa', async (req, res) => {
+app.post('/conferma-termine-corsa', requireAttivo, async (req, res) => {
 	const { rideId, parcheggioArrivo, feedback, danni, dannoAltro } = req.body;
 	const uid = req.user?.uid;
 	
-	if (!uid) return res.redirect('/login');
+	//if (!uid) return res.redirect('/login');
 	if (!rideId) {
 		req.session.error = 'ID corsa mancante';
 		return res.redirect('/avvia-corsa');
@@ -1928,7 +1948,18 @@ app.get('/ricevuta-corsa', async (req, res) => {
 app.post('/danno-risolto', async (req, res) => {
 	const { dannoId, mezzoId } = req.body;
 	try {
+		const dannoDoc = await db.collection('danni').doc(dannoId).get();
+		const dannoDati = dannoDoc.data();
+		
 		await db.collection('danni').doc(dannoId).delete();
+		console.log(`Danno ${dannoDati}`);
+		if (dannoDati && dannoDati.tipoDanno === 'Batteria scarica') {
+			console.log('Danno batteria scarica risolto, impostando batteria a 100');
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', Number(mezzoId), {
+				batteria: 100
+			});
+		}
+		
 		const danniRimanenti = await firestoreHelpers.getWhere('danni', 'mezzoId', '==', Number(mezzoId));
 		console.log('Danni rimanenti:', danniRimanenti.length);
 		
@@ -2164,17 +2195,26 @@ app.post('/create-payment-intent', async (req, res) => {
 	}
 });
 
-// AI
+app.get('/chatbot', async (req, res) => {
+	if (!req.user) return res.redirect('/login');
+
+	res.render('chatbot', {
+		title: 'Assistente Virtuale - MobiShare',
+		currentPage: 'chatbot',
+		user: req.user
+	});
+});
+// CV-EMBEDDING
 app.post('/api/verify-password', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	const { password } = req.body;
-	
+
 	try {
 		const { success } = await loginUser(req.user.email, password);
-		
+
 		if (success) {
 			res.json({ success: true, message: 'Password verificata' });
 		} else {
@@ -2190,20 +2230,20 @@ app.post('/api/face-recognition/register', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	if (!req.files || !req.files.image) {
 		return res.status(400).json({ error: 'Nessuna immagine fornita' });
 	}
-	
+
 	try {
 		const formData = new FormData();
 		const imageBuffer = req.files.image.data;
-		
+
 		formData.append('image', imageBuffer, {
 			filename: 'face.jpg',
 			contentType: 'image/jpeg'
 		});
-		
+
 		const pythonResponse = await axios.post(
 			'http://localhost:7777/api/ai-bridge/face_recognition/register',
 			formData,
@@ -2215,20 +2255,20 @@ app.post('/api/face-recognition/register', async (req, res) => {
 				timeout: 30000
 			}
 		);
-		
+
 		if (pythonResponse.data.status === 'success') {
 			await admin.firestore().collection('users').doc(req.user.uid).update({
 				faceRegistered: true,
 				faceRegistrationDate: admin.firestore.FieldValue.serverTimestamp()
 			});
-			
+
 			res.json({ success: true, message: 'Volto registrato con successo' });
 		} else {
 			throw new Error(pythonResponse.data.detail);
 		}
 	} catch (error) {
 		console.error('Errore registrazione facciale:', error);
-		
+
 		if (error.response) {
 			res.status(error.response.status).json({
 				error: error.response.data.detail || 'Errore nel servizio di riconoscimento facciale'
@@ -2245,26 +2285,26 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	if (!req.files || !req.files.image) {
 		return res.status(400).json({ error: 'Nessuna immagine fornita' });
 	}
-	
+
 	try {
 		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
 		const userData = userDoc.data();
-		
+
 		if (!userData?.faceRegistered) {
 			return res.status(400).json({ error: 'Utente non registrato per il riconoscimento facciale' });
 		}
-		
+
 		const formData = new FormData();
 		const imageBuffer = req.files.image.data;
 		formData.append('image', imageBuffer, {
 			filename: 'verify_face.jpg',
 			contentType: 'image/jpeg'
 		});
-		
+
 		const pythonResponse = await axios.post(
 			'http://localhost:7777/api/ai-bridge/face_recognition/verify',
 			formData,
@@ -2276,14 +2316,14 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 				timeout: 30000
 			}
 		);
-		
+
 		res.json({
 			success: true,
 			verified: pythonResponse.data.verified
 		});
 	} catch (error) {
 		console.error('Errore verifica facciale:', error);
-		
+
 		if (error.response) {
 			res.status(error.response.status).json({
 				error: error.response.data.detail || 'Errore nella verifica facciale'
@@ -2300,11 +2340,11 @@ app.get('/api/face-recognition/status', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const userDoc = await admin.firestore().collection('users').doc(req.user.uid).get();
 		const userData = userDoc.data();
-		
+
 		res.json({
 			faceRegistered: userData?.faceRegistered || false,
 			registrationDate: userData?.faceRegistrationDate?.toDate() || null
@@ -2319,52 +2359,42 @@ app.delete('/api/face-recognition/delete', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const faceEncodings = await admin.firestore()
 		.collection('face_encodings')
 		.where('username', '==', req.user.uid)
 		.get();
-		
+
 		const deletePromises = faceEncodings.docs.map(doc => doc.ref.delete());
 		await Promise.all(deletePromises);
-		
+
 		await admin.firestore().collection('users').doc(req.user.uid).update({
 			faceRegistered: false,
 			faceRegistrationDate: admin.firestore.FieldValue.delete()
 		});
-		
+
 		res.json({
 			success: true,
 			message: 'Registrazione facciale eliminata con successo',
 			deletedEncodings: faceEncodings.size
 		});
-		
+
 	} catch (error) {
 		console.error('Errore eliminazione:', error);
 		res.status(500).json({ error: 'Errore nell\'eliminazione della registrazione' });
 	}
 });
 
-app.get('/chatbot', async (req, res) => {
-	if (!req.user) return res.redirect('/login');
-	
-	res.render('chatbot', {
-		title: 'Assistente Virtuale - MobiShare',
-		currentPage: 'chatbot',
-		user: req.user
-	});
-});
-
-// API endpoint per il chatbot
+//LLM
 app.post('/api/chatbot/query', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
 	}
-	
+
 	try {
 		const { query, conversation_id } = req.body;
-		
+
 		const response = await axios.post(
 			'http://localhost:7777/api/ai-bridge/chatbot/query',
 			{ query, conversation_id },
@@ -2385,29 +2415,58 @@ app.post('/api/chatbot/query', async (req, res) => {
 	}
 });
 
+//ML
 app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, res) => {
     try {
         const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/park_suggestions');
         res.json(response.data);
     } catch (error) {
         console.error('Errore recupero predizioni:', error);
-        res.status(500).json({ error: 'Errore nel recupero delle predizioni' });
+        res.status(500).json({ error: 'Errore nel recupero delle predizioni, verifica che il servizio AI sia online'});
     }
 });
 
 app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) => {
-	try {
-		const response = await axios.post(
-			'http://localhost:7777/api/ai-bridge/ml-predictions/train',
-			{},
-			{ headers: { 'Content-Type': 'application/json' } }
-		);
-		res.json(response.data);
-	} catch (error) {
-		console.error('Errore addestramento modello:', error);
-		res.status(500).json({ error: "Errore nell'addestramento del modello" });
-	}
+    try {
+        const response = await axios.post(
+            'http://localhost:7777/api/ai-bridge/ml-predictions/train',
+            {},
+            { headers: { 'Content-Type': 'application/json' } }
+        );
+        res.json(response.data);
+    } catch (error) {
+        console.error('Errore addestramento modello:', error);
+        res.status(500).json({ error: "Errore nell'addestramento del modello" });
+    }
 });
+
+app.get('/api/predizioni/cache-status', requireGestore, async (req, res) => {
+    try {
+        const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/cache/status');
+        const cacheData = response.data;
+
+        if (cacheData.cache_available && cacheData.generated_at) {
+            let generatedAt;
+            if (cacheData.generated_at._seconds) {
+                generatedAt = new Date(cacheData.generated_at._seconds * 1000);
+            } else {
+                generatedAt = new Date(cacheData.generated_at);
+            }
+
+            cacheData.formatted_date = generatedAt.toLocaleString('it-IT');
+            cacheData.age_days = Math.floor((new Date() - generatedAt) / (1000 * 60 * 60 * 24));
+        }
+
+        res.json(cacheData);
+    } catch (error) {
+        console.error('Errore verifica cache:', error);
+        res.status(500).json({
+            error: 'Errore nella verifica della cache',
+            cache_available: false
+        });
+    }
+});
+
 
 // LOOP check
 setInterval(async () => {
