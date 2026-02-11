@@ -92,8 +92,8 @@
 			const amountInput = document.getElementById('amount');
 			const amount = parseFloat(amountInput.value);
 
-			if (!amount || amount <= 0) {
-				alert('Inserisci un importo valido');
+			if (!amount || amount <= 1) {
+				alert('Inserisci un importo valido (maggiore di 1€)');
 				amountInput.focus();
 				return;
 			}
