@@ -133,8 +133,8 @@ class StripePaymentManager {
 		}
 		
 		const amount = parseFloat(document.getElementById('stripeAmountInput').value);
-		if (!amount || amount <= 0) {
-			this.showCardError('Importo non valido');
+		if (!amount || amount <= 1) {
+			this.showCardError('Importo non valido. Deve essere maggiore di 1€');
 			return;
 		}
 		
@@ -377,7 +377,7 @@ class StripePaymentManager {
 		this.resetSecurityModal();
 	}
 	
-	initializePayment(minAmount = 0.01, maxAmount = 100, defaultAmount = 5.00, infoMessage = '') {
+	initializePayment(minAmount = 1, maxAmount = 100, defaultAmount = 5.00, infoMessage = '') {
 		const amountInput = document.getElementById('stripeAmountInput');
 		const helpText = document.getElementById('amountHelpText');
 		const infoAlert = document.getElementById('paymentInfoAlert');
