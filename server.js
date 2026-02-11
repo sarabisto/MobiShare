@@ -1049,8 +1049,15 @@ app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 });
 
 app.post('/aggiungi-parcheggio', async (req, res) => {
-	const nome = req.body.nome?.trim();
-	const via = req.body.via?.trim();
+
+	const capitalizeWords = (str) => {
+		return str.split(' ')
+			.map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+			.join(' ');
+	};
+	
+	const nome = req.body.nome?.trim() ? capitalizeWords(req.body.nome.trim()) : '';
+	const via = req.body.via?.trim() ? capitalizeWords(req.body.via.trim()) : '';
 	
 	if (!nome || !via) {
 		req.session.error = 'Nome e via sono obbligatori.';
@@ -1186,7 +1193,16 @@ app.post('/sposta-mezzo', async (req, res) => {
 });
 
 app.post('/modifica-parcheggio', async (req, res) => {
-	const { parcheggio_id, nome, via } = req.body;
+	const { parcheggio_id } = req.body;
+
+	const capitalizeWords = (str) => {
+		return str.split(' ')
+			.map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+			.join(' ');
+	};
+	
+	const nome = req.body.nome?.trim() ? capitalizeWords(req.body.nome.trim()) : '';
+	const via = req.body.via?.trim() ? capitalizeWords(req.body.via.trim()) : '';
 	
 	if (!parcheggio_id || !nome || !via) {
 		req.session.error = 'Dati mancanti per la modifica del parcheggio.';
@@ -1581,7 +1597,6 @@ async function gestisciScadenzaCorsa(rideId) {
 		
 		if (saldoUtente >= costo) {
 			const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
-			const puntiGuadagnati = rideData.puntiCorsa || 0;
 			const puntiPostCorsa = Number(((user?.puntiFedelta || 0) + puntiGuadagnati).toFixed(2));
 			
 			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
@@ -1700,8 +1715,8 @@ app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
 		const importoRimanente = Math.max(0, costo - (req.user.saldo || 0));
 		
 		const parcheggiPartenza = await firestoreHelpers.getWhere('parcheggi', 'id', '==', rideData.parcheggioPartenza);
-		const parcheggioPartenza = parcheggiPartenza.length > 0 ?
-			`${parcheggiPartenza[0].nome} – ${parcheggiPartenza[0].via}` : 'Sconosciuto';		const parcheggi = await firestoreHelpers.getCollection('parcheggi');
+		const parcheggioPartenza = parcheggiPartenza.length > 0 ? `${parcheggiPartenza[0].nome} – ${parcheggiPartenza[0].via}` : 'Sconosciuto';		
+		const parcheggi = await firestoreHelpers.getCollection('parcheggi');
 		const possibileGuadagno = rideData.puntiCorsa || 0;
 		
 		const rideForTemplate = {
@@ -1917,6 +1932,10 @@ app.get('/ricevuta-corsa', async (req, res) => {
 		const parcheggioArrivoNome = parcheggioArrivoData.length > 0 ? parcheggioArrivoData[0].nome :
 			(rideData.parcheggioArrivo ? `Parcheggio ${rideData.parcheggioArrivo}` : 'Non specificato');
 		
+		let puntiGuadagnati = 0;
+		if(!rideData.mezzoElettrico)
+			puntiGuadagnati = rideData.puntiCorsa || 0;
+
 		const rideForTemplate = {
 			id: rideId,
 			...rideData,
@@ -1924,7 +1943,7 @@ app.get('/ricevuta-corsa', async (req, res) => {
 			endTime: rideData.endTime.toDate().toLocaleString('it-IT'),
 			durataMinuti: rideData.durataMinuti || 0,
 			costo: rideData.costo || 0,
-			puntiGuadagnati: rideData.puntiCorsa || 0,
+			puntiGuadagnati: puntiGuadagnati,
 			danni: rideData.danni ? rideData.danni.split(', ').filter(d => d.trim()) : [],
 			completataAutomaticamente: automatica || rideData.status === 'completata_automatica',
 			parcheggioPartenzaNome: parcheggioPartenzaNome,
