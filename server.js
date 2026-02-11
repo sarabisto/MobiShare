@@ -379,10 +379,10 @@ app.post('/gestione-credito', async (req, res) => {
 		const totaleRicarica = Number(req.body.valoredacaricare);
 		const returnTo = req.query.return || req.body.return || null;
 		
-		if (totaleRicarica <= 0) {
-			req.session.error = 'L\'importo deve essere maggiore di 0';
+		/*if (totaleRicarica <= 1) {
+			req.session.error = 'L\'importo deve essere maggiore di 1';
 			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
-		}
+		}*/
 		
 		if (totaleRicarica > 1000) {
 			req.session.error = 'L\'importo massimo per una ricarica è di €1000';
