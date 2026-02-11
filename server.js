@@ -1948,7 +1948,18 @@ app.get('/ricevuta-corsa', async (req, res) => {
 app.post('/danno-risolto', async (req, res) => {
 	const { dannoId, mezzoId } = req.body;
 	try {
+		const dannoDoc = await db.collection('danni').doc(dannoId).get();
+		const dannoDati = dannoDoc.data();
+		
 		await db.collection('danni').doc(dannoId).delete();
+		console.log(`Danno ${dannoDati}`);
+		if (dannoDati && dannoDati.tipoDanno === 'Batteria scarica') {
+			console.log('Danno batteria scarica risolto, impostando batteria a 100');
+			await firestoreHelpers.updateByNumericId('mezzi', 'id', Number(mezzoId), {
+				batteria: 100
+			});
+		}
+		
 		const danniRimanenti = await firestoreHelpers.getWhere('danni', 'mezzoId', '==', Number(mezzoId));
 		console.log('Danni rimanenti:', danniRimanenti.length);
 		
