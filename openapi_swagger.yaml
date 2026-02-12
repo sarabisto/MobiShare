@@ -1,0 +1,908 @@
+openapi: 3.0.3
+info:
+  title: MobiShare API
+  description: API per il sistema di sharing mobility MobiShare
+  version: 1.0.0
+  contact:
+    name: Gruppo 12
+    email: support@mobishare.com
+
+servers:
+  - url: http://localhost:3000
+    description: Server di sviluppo (Express)
+
+  - url: http://localhost:3001
+    description: Server Emulator (MQTT / IoT test)
+
+security:
+  - sessionCookie: []
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    Success:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+    
+  # --- SCHEMAS DATI ---
+    User:
+      type: object
+      properties:
+        uid: { type: string }
+        email: { type: string }
+        nome: { type: string }
+        ruolo: { type: string, enum: [utente, gestore] }
+        saldo: { type: number }
+        puntiFedelta: { type: number }
+        stato_profilo: { type: string, enum: [attivo, sospeso] }
+
+    Mezzo:
+      type: object
+      properties:
+        id: { type: integer }
+        tipo: { type: string }
+        stato: { type: string, enum: [Disponibile, In uso, Non disponibile] }
+        id_parcheggio: { type: integer }
+        batteria: { type: integer, nullable: true }
+        isElettrico: { type: boolean }
+
+    Parcheggio:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        via: { type: string }
+        latitudine: { type: number }
+        longitudine: { type: number }
+        mezziDisponibili: { type: integer }
+
+    Ride:
+      type: object
+      properties:
+        id: { type: string }
+        mezzoId: { type: integer }
+        status: { type: string, enum: [attiva, in_riepilogo, completata, completata_automatica, annullata] }
+        startTime: { type: string, format: date-time }
+        costo: { type: number }
+        durataMinuti: { type: integer }
+
+paths:
+# --- AUTENTICAZIONE ---
+  /login:
+    get:
+      summary: Pagina login
+      tags: [Autenticazione]
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML login
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      summary: Login utente
+      tags: [Autenticazione]
+      security: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '302': { description: Redirect alla Home }
+        '401': { description: Credenziali errate }
+
+  /sessionLogin:
+    post:
+      summary: Crea cookie di sessione da Firebase ID token
+      tags: [Autenticazione]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string }
+      responses:
+        '200':
+          description: Session cookie creato
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [success] }
+        '400': { description: Token mancante }
+        '401': { description: Non autorizzato }
+
+  /register:
+    get:
+      summary: Pagina registrazione
+      tags: [Autenticazione]
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML registrazione
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      summary: Registrazione nuovo utente
+      tags: [Autenticazione]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                email: { type: string }
+                password: { type: string }
+                confirmPassword: { type: string }
+      responses:
+        '302': { description: Redirect alla Home }
+  /logout:
+    get:
+      summary: Logout utente
+      tags: [Autenticazione]
+      responses:
+        '302': { description: Redirect alla Home }
+
+# --- PAGINE UTENTE ---
+  /reset-password:
+    get:
+      summary: Pagina reset password (solo rendering, reset lato client)
+      tags: [Utente]
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML reset-password
+          content:
+            text/html:
+              schema: { type: string }
+  /profile:
+    get:
+      summary: Profilo utente
+      tags: [Utente]
+      responses:
+        '200':
+          description: Pagina HTML profilo
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /login }
+
+  /rate:
+    get:
+      summary: Visualizza tariffe
+      tags: [Utente]
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML tariffe
+          content:
+            text/html:
+              schema: { type: string }
+
+  /products:
+    get:
+      summary: Pagina mezzi/prodotto
+      tags: [Utente]
+      security: []
+      responses:
+        '200':
+          description: Pagina HTML prodotti/mezzi
+          content:
+            text/html:
+              schema: { type: string }
+  
+  /rides:
+    get:
+      summary: Cronologia corse dell'utente
+      tags: [Corse]
+      responses:
+        '200':
+          description: Lista corse arricchita con nomi parcheggi
+          content:
+            text/html:
+              schema: { type: string }
+
+# --- GESTIONE CREDITO & STRIPE ---
+  /gestione-credito:
+    get:
+      summary: Pagina gestione credito + storico ricariche
+      tags: [Credito]
+      responses:
+        '200':
+          description: Pagina HTML gestione-credito
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /login (se non autenticato) }
+
+    post:
+      summary: Imposta importo ricarica (render pagina con importo Stripe)
+      tags: [Credito]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [valoredacaricare]
+              properties:
+                valoredacaricare: { type: number }
+                return: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Pagina HTML gestione-credito con importo selezionato
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /gestione-credito (errori validazione) }
+  /gestione-credito-sospeso:
+    post:
+      summary: Ricarica credito per profilo sospeso (incremento saldo)
+      tags: [Credito]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [importoRicarica]
+              properties:
+                importoRicarica: { type: number }
+      responses:
+        '302': { description: Redirect a / (home) }
+
+  /create-payment-intent:
+    post:
+      summary: Crea Payment Intent Stripe
+      tags: [Credito]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+      responses:
+        '200':
+          description: Intent creato
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  clientSecret: { type: string }
+                  paymentIntentId: { type: string }
+
+  /conferma-ricarica-stripe:
+    post:
+      summary: Conferma ricarica dopo pagamento Stripe
+      tags: [Credito]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+                paymentIntentId: { type: string }
+      responses:
+        '200':
+          description: Saldo aggiornato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+
+# --- CICLO DI VITA CORSA ---
+  /avvia-corsa:
+    post:
+      summary: Inizia una nuova corsa
+      tags: [Corse]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                mezzoId: { type: integer }
+                parcheggio: { type: integer }
+      responses:
+        '302': { description: Redirect a corsa-attiva }
+
+  /corsa-attiva:
+    get:
+      summary: Pagina corsa attiva (timer)
+      tags: [Corse]
+      responses:
+        '200':
+          description: Pagina HTML corsa-attiva
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /avvia-corsa }
+
+  /termina-corsa:
+    post:
+      summary: Termina la corsa e calcola il costo
+      tags: [Corse]
+      responses:
+        '302': { description: Redirect a riepilogo-corsa }
+
+  /conferma-termine-corsa:
+    post:
+      summary: Conferma finale del pagamento e segnalazione danni
+      tags: [Corse]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                rideId: { type: string }
+                parcheggioArrivo: { type: integer }
+                feedback: { type: string }
+                danni: { type: array, items: { type: string } }
+      responses:
+        '302': { description: Redirect a ricevuta-corsa }
+  
+  /riepilogo-corsa:
+    get:
+      summary: Pagina riepilogo corsa (pagamento + danni)
+      tags: [Corse]
+      parameters:
+        - in: query
+          name: rideId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Pagina HTML riepilogo-corsa
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /avvia-corsa (errori/stato non valido) }
+
+  /ricevuta-corsa:
+    get:
+      summary: Pagina ricevuta corsa
+      tags: [Corse]
+      parameters:
+        - in: query
+          name: rideId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: automatica
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: Pagina HTML ricevuta-corsa
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /login o / (errori) }
+
+# --- GESTIONE (SOLO GESTORE) ---
+  /stato-parcheggio:
+    get:
+      summary: Elenco parcheggi e mezzi (Admin)
+      tags: [Gestione]
+      responses:
+        '200':
+          description: Dati per la vista stato-parcheggio
+          content:
+            text/html:
+              schema: { type: string }
+
+  /sposta-mezzo:
+    post:
+      summary: Sposta un mezzo manualmente
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                mezzo_id: { type: integer }
+                parcheggio_destinazione: { type: integer }
+      responses:
+        '302': { description: Redirect a stato-parcheggio }
+
+  /aggiorna-batteria-mezzo:
+    post:
+      summary: Aggiorna batteria via comando MQTT
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                mezzoId: { type: integer }
+                batteria: { type: integer }
+      responses:
+        '302': { description: Redirect a stato-batteria-mezzi }
+  
+  /stato-batteria-mezzi:
+    get:
+      summary: Vista stato batteria mezzi (gestore)
+      tags: [Gestione]
+      responses:
+        '200':
+          description: Pagina HTML stato-batteria-mezzi
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect (se non gestore/login) }
+
+  /gestione-utenti-sospesi:
+    get:
+      summary: Lista utenti sospesi (gestore)
+      tags: [Gestione]
+      responses:
+        '200':
+          description: Pagina HTML gestione utenti sospesi
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect (se non gestore/login) }
+
+  /sblocca-utente:
+    post:
+      summary: Sblocca utente (gestore)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '302': { description: Redirect a /gestione-utenti-sospesi }
+
+  /compiti-tecnici:
+    get:
+      summary: Compiti tecnici (mezzi con danni)
+      tags: [Gestione]
+      responses:
+        '200':
+          description: Pagina HTML compiti-tecnici
+          content:
+            text/html:
+              schema: { type: string }
+
+  /danno-risolto:
+    post:
+      summary: Segna un danno come risolto (rimuove record e aggiorna stato mezzo)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [dannoId, mezzoId]
+              properties:
+                dannoId: { type: string }
+                mezzoId: { type: integer }
+      responses:
+        '302': { description: Redirect a /compiti-tecnici }
+
+  /aggiungi-parcheggio:
+    post:
+      summary: Aggiunge parcheggio (con geocoding)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [nome, via]
+              properties:
+                nome: { type: string }
+                via: { type: string }
+      responses:
+        '302': { description: Redirect a /stato-parcheggio }
+
+  /modifica-parcheggio:
+    post:
+      summary: Modifica parcheggio (solo se vuoto)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [parcheggio_id, nome, via]
+              properties:
+                parcheggio_id: { type: integer }
+                nome: { type: string }
+                via: { type: string }
+      responses:
+        '302': { description: Redirect a /stato-parcheggio }
+
+  /elimina-parcheggio:
+    post:
+      summary: Elimina parcheggio (solo se vuoto)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [parcheggio_id]
+              properties:
+                parcheggio_id: { type: integer }
+      responses:
+        '302': { description: Redirect a /stato-parcheggio }
+
+  /aggiungi-mezzo:
+    post:
+      summary: Aggiunge un mezzo (id incrementale)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [tipo, id_parcheggio]
+              properties:
+                tipo: { type: string }
+                id_parcheggio: { type: integer }
+      responses:
+        '302': { description: Redirect a /stato-parcheggio }
+
+  /elimina-mezzo:
+    post:
+      summary: Elimina un mezzo (solo se Disponibile)
+      tags: [Gestione]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [mezzo_id]
+              properties:
+                mezzo_id: { type: integer }
+      responses:
+        '302': { description: Redirect a /stato-parcheggio }
+
+  /feedback:
+    get:
+      summary: Visualizza feedback corse (pagina)
+      tags: [Gestione]
+      responses:
+        '200':
+          description: Pagina HTML feedback
+          content:
+            text/html:
+              schema: { type: string }
+ 
+# --- SHOP ---
+  /shop:
+    get:
+      summary: Pagina shop (pacchetti punti -> credito)
+      tags: [Shop]
+      responses:
+        '200':
+          description: Pagina HTML shop
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect (se non attivo/login) }
+
+  /shop/redeem:
+    post:
+      summary: Riscatta credito con punti fedeltà
+      tags: [Shop]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pacchettoId: { type: string }
+      responses:
+        '200':
+          description: Pagina HTML shop
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+
+# --- IOT ---
+  /prenota-mezzo:
+    post:
+      summary: Prenotazione immediata via MQTT
+      tags: [IoT]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mezzoId: { type: integer }
+      responses:
+        '200': { description: Mezzo sbloccato con successo }
+        '403': { description: Credito insufficiente }
+        '408': { description: Timeout risposta broker }
+
+  /iot/blocca-mezzo:
+    post:
+      summary: Invia comando MQTT per bloccare un mezzo
+      tags: [IoT]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [mezzoId]
+              properties:
+                mezzoId: { type: integer }
+                redirectTo: { type: string, nullable: true }
+      responses:
+        '302': { description: Redirect alla pagina indicata (o stato-parcheggio) }
+
+  /iot/sblocca-mezzo:
+    post:
+      summary: Invia comando MQTT per sbloccare un mezzo
+      tags: [IoT]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [mezzoId]
+              properties:
+                mezzoId: { type: integer }
+                redirectTo: { type: string, nullable: true }
+      responses:
+        '302': { description: Redirect alla pagina indicata (o stato-parcheggio) }
+
+  /api/mqtt-token:
+    get:
+      summary: Genera Custom Token per connessione client-side MQTT
+      tags: [Utility]
+      responses:
+        '200':
+          description: Token MQTT generato
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uid: { type: string }
+                  customToken: { type: string }
+
+  /api/test-mqtt:
+    get:
+      summary: Pubblica un messaggio di test su MQTT (server-side)
+      tags: [Utility]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '503': { description: Client MQTT non connesso }
+        '500': { description: Errore pubblicazione }
+  
+  # --- Applicazioni Intelligenti ---
+  /chatbot:
+    get:
+      summary: Pagina chatbot
+      tags: [AI]
+      responses:
+        '200':
+          description: Pagina HTML chatbot
+          content:
+            text/html:
+              schema: { type: string }
+        '302': { description: Redirect a /login }
+
+  /api/chatbot/query:
+    post:
+      summary: Query al chatbot (bridge Python)
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                conversation_id: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Risposta dal servizio chatbot
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { description: Non autenticato }
+        '500': { description: Errore servizio }
+
+  # --- VERIFY PASSWORD (CV-Embedding flow) ---
+  /api/verify-password:
+    post:
+      summary: Verifica password dell'utente loggato
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '200':
+          description: Password verificata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '401': { description: Utente non autenticato o password errata }
+        '500': { description: Errore verifica }
+
+  # --- FACE RECOGNITION ---
+  /api/face-recognition/register:
+    post:
+      summary: Registra volto utente (upload immagine)
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Registrazione completata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '400': { description: Immagine mancante }
+        '401': { description: Non autenticato }
+        '500': { description: Servizio non disponibile/errore }
+
+  /api/face-recognition/verify:
+    post:
+      summary: Verifica volto utente (upload immagine)
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Esito verifica
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  verified: { type: boolean }
+        '400': { description: Utente non registrato o immagine mancante }
+        '401': { description: Non autenticato }
+        '500': { description: Servizio non disponibile/errore }
+
+  /api/face-recognition/status:
+    get:
+      summary: Stato registrazione facciale utente
+      tags: [AI]
+      responses:
+        '200':
+          description: Stato face recognition
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  faceRegistered: { type: boolean }
+                  registrationDate: { type: string, format: date-time, nullable: true }
+        '401': { description: Non autenticato }
+        '500': { description: Errore recupero stato }
+
+  /api/face-recognition/delete:
+    delete:
+      summary: Elimina registrazione facciale utente
+      tags: [AI]
+      responses:
+        '200':
+          description: Eliminazione completata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  deletedEncodings: { type: integer }
+        '401': { description: Non autenticato }
+        '500': { description: Errore eliminazione }
+
+  # --- ML PREDIZIONI (gestore) ---
+  /api/predizioni/distribuzione-ottimale:
+    get:
+      summary: Suggerimenti redistribuzione parcheggi (ML)
+      tags: [AI]
+      responses:
+        '200':
+          description: Output del servizio ML
+          content:
+            application/json:
+              schema: { type: object }
+        '302': { description: Redirect (se non gestore/login) }
+        '500': { description: Errore servizio predizioni }
+
+  /api/predizioni/addestra-modello:
+    post:
+      summary: Avvia addestramento modello ML
+      tags: [AI]
+      responses:
+        '200':
+          description: Output addestramento
+          content:
+            application/json:
+              schema: { type: object }
+        '302': { description: Redirect (se non gestore/login) }
+        '500': { description: Errore addestramento }
+
+  /api/predizioni/cache-status:
+    get:
+      summary: Stato cache predizioni ML
+      tags: [AI]
+      responses:
+        '200':
+          description: Stato cache
+          content:
+            application/json:
+              schema: { type: object }
+        '302': { description: Redirect (se non gestore/login) }
+        '500': { description: Errore stato cache }
+  
