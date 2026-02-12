@@ -5,10 +5,13 @@
 #include <IRrecv.h>
 #include <IRutils.h>
 
+#define ACCESO LOW 
+#define SPENTO HIGH
+
 // ======= CONFIGURAZIONE =======
 const char* ssid = "Asia's Galaxy A53 5G";
 const char* password = "qhsv9957";
-const char* mqtt_server = "10.68.44.82";
+const char* mqtt_server = "10.188.32.82";
 const int mqtt_port = 1883;
 const char* mqtt_user = "arduino";
 const char* mqtt_password = "arduino123";
@@ -45,7 +48,9 @@ const uint32_t TASTI_IR[] = {
   0xFF22DD,  // Non disponibile
   0xFF02FD,  // In corso
   0xFFC23D,  // Disponibile
-  0xFFE21D   // Cambio visualizzazione LED
+  0xFFE21D,  // Cambio visualizzazione LED
+  0xFFE01F,  // Indietro nella paginazione
+  0xFF906F   // Avanti nella paginazione
 };
 
 // ======= STATI CONNESSIONE =======
@@ -81,6 +86,10 @@ bool lampeggioAttivo = false;
 unsigned long lastLampeggio = 0;
 int ledCorrente = 0;
 
+//GESTIONE PAGINAZIONE
+int arduinoCurrentPage = 0;
+const int PAGE_SIZE = 9;
+
 // ======= GESTIONE LED CONNESSIONE WIFI/MQTT =======
 void gestisciLEDConnessione() {
   if (statoConnessione == STATO_SELEZIONE) return;
@@ -110,15 +119,15 @@ void gestisciLEDConnessione() {
       case STATO_WIFI:
       case STATO_MQTT:
         // Usa solo il LED GIALLO per WiFi/MQTT
-        digitalWrite(LED_GIALLO, ledStato ? HIGH : LOW);
-        digitalWrite(LED_ROSSO, LOW);
-        digitalWrite(LED_VERDE, LOW);
+        digitalWrite(LED_GIALLO, ledStato ? ACCESO : SPENTO);
+        digitalWrite(LED_ROSSO, SPENTO);
+        digitalWrite(LED_VERDE, SPENTO);
         break;
       case STATO_PRONTO:
         // Usa solo il LED VERDE per PRONTO
-        digitalWrite(LED_VERDE, ledStato ? HIGH : LOW);
-        digitalWrite(LED_ROSSO, LOW);
-        digitalWrite(LED_GIALLO, LOW);
+        digitalWrite(LED_VERDE, ledStato ? ACCESO : SPENTO);
+        digitalWrite(LED_ROSSO, SPENTO);
+        digitalWrite(LED_GIALLO, SPENTO);
         break;
     }
   }
@@ -136,9 +145,9 @@ void leggiBatteriaPotenziometro() {
 
   // Feedback visivo - lampeggio giallo
   for (int i = 0; i < 2; i++) {
-    digitalWrite(LED_GIALLO, HIGH);
+    digitalWrite(LED_GIALLO, ACCESO);
     delay(150);
-    digitalWrite(LED_GIALLO, LOW);
+    digitalWrite(LED_GIALLO, SPENTO);
     delay(150);
   }
 }
@@ -217,9 +226,9 @@ void pubblicaBatteria() {
 
     // Feedback visivo - lampeggio verde
     for (int i = 0; i < 3; i++) {
-      digitalWrite(LED_VERDE, HIGH);
+      digitalWrite(LED_VERDE, ACCESO);
       delay(100);
-      digitalWrite(LED_VERDE, LOW);
+      digitalWrite(LED_VERDE, SPENTO);
       delay(100);
     }
 
@@ -270,9 +279,9 @@ void pubblicaStato(String azione) {
 
     // Feedback visivo
     for (int i = 0; i < 3; i++) {
-      digitalWrite(LED_VERDE, HIGH);
+      digitalWrite(LED_VERDE, ACCESO);
       delay(100);
-      digitalWrite(LED_VERDE, LOW);
+      digitalWrite(LED_VERDE, SPENTO);
       delay(100);
     }
   } else {
@@ -320,15 +329,15 @@ void lampeggiaLEDSequenziale() {
     lastLampeggio = now;
 
     // Spegni tutti i LED
-    digitalWrite(LED_ROSSO, LOW);
-    digitalWrite(LED_GIALLO, LOW);
-    digitalWrite(LED_VERDE, LOW);
+    digitalWrite(LED_ROSSO, SPENTO);
+    digitalWrite(LED_GIALLO, SPENTO);
+    digitalWrite(LED_VERDE, SPENTO);
 
     // Accendi il LED corrente
     switch (ledCorrente) {
-      case 0: digitalWrite(LED_ROSSO, HIGH); break;
-      case 1: digitalWrite(LED_GIALLO, HIGH); break;
-      case 2: digitalWrite(LED_VERDE, HIGH); break;
+      case 0: digitalWrite(LED_ROSSO, ACCESO); break;
+      case 1: digitalWrite(LED_GIALLO, ACCESO); break;
+      case 2: digitalWrite(LED_VERDE, ACCESO); break;
     }
 
     // Passa al prossimo LED
@@ -339,18 +348,18 @@ void lampeggiaLEDSequenziale() {
 // ======= GESTIONE LED BATTERIA =======
 void aggiornaLEDBatteria(int batteria) {
   // Spegni tutti i LED
-  digitalWrite(LED_ROSSO, LOW);
-  digitalWrite(LED_GIALLO, LOW);
-  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_ROSSO, SPENTO);
+  digitalWrite(LED_GIALLO, SPENTO);
+  digitalWrite(LED_VERDE, SPENTO);
 
   if (batteria < 25) {
-    digitalWrite(LED_ROSSO, HIGH);
+    digitalWrite(LED_ROSSO, ACCESO);
     Serial.printf("🔴 Batteria: %d%% - LED ROSSO\n", batteria);
   } else if (batteria >= 25 && batteria <= 75) {
-    digitalWrite(LED_GIALLO, HIGH);
+    digitalWrite(LED_GIALLO, ACCESO);
     Serial.printf("🟡 Batteria: %d%% - LED GIALLO\n", batteria);
   } else if (batteria > 75) {
-    digitalWrite(LED_VERDE, HIGH);
+    digitalWrite(LED_VERDE, ACCESO);
     Serial.printf("🟢 Batteria: %d%% - LED VERDE\n", batteria);
   }
 }
@@ -361,28 +370,28 @@ void aggiornaLEDStato(const String& stato) {
   lampeggioAttivo = false;
   
   // Spegni tutti i LED prima
-  digitalWrite(LED_ROSSO, LOW);
-  digitalWrite(LED_GIALLO, LOW);
-  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_ROSSO, SPENTO);
+  digitalWrite(LED_GIALLO, SPENTO);
+  digitalWrite(LED_VERDE, SPENTO);
 
   if (stato == "Disponibile") {
     // VERDE + GIALLO per Disponibile
-    digitalWrite(LED_VERDE, HIGH);
-    digitalWrite(LED_GIALLO, HIGH);
-    Serial.println("💚💛 LED: VERDE + GIALLO - Mezzo Disponibile");
+    digitalWrite(LED_VERDE, ACCESO);
+    digitalWrite(LED_GIALLO, ACCESO);
+    Serial.println("🟢🟡 LED: VERDE + GIALLO - Mezzo Disponibile");
   } 
   else if (stato == "In uso" || stato == "In Corso") {
     // TUTTI I LED per In uso
-    digitalWrite(LED_ROSSO, HIGH);
-    digitalWrite(LED_GIALLO, HIGH);
-    digitalWrite(LED_VERDE, HIGH);
-    Serial.println("❤️💛💚 LED: TUTTI ACCESI - Mezzo In uso");
+    digitalWrite(LED_ROSSO, ACCESO);
+    digitalWrite(LED_GIALLO, ACCESO);
+    digitalWrite(LED_VERDE, ACCESO);
+    Serial.println("🔴🟡🟢 LED: TUTTI ACCESI - Mezzo In uso");
   }
   else if (stato == "Non disponibile") {
     // GIALLO + ROSSO per Non disponibile
-    digitalWrite(LED_GIALLO, HIGH);
-    digitalWrite(LED_ROSSO, HIGH);
-    Serial.println("💛❤️ LED: GIALLO + ROSSO - Mezzo Non disponibile");
+    digitalWrite(LED_GIALLO, ACCESO);
+    digitalWrite(LED_ROSSO, ACCESO);
+    Serial.println("🟡🔴 LED: GIALLO + ROSSO - Mezzo Non disponibile");
   }
   else {
     Serial.printf("⚠️ Stato non riconosciuto per LED: %s\n", stato.c_str());
@@ -394,13 +403,13 @@ void aggiornaLEDStato(const String& stato) {
 // ======= LAMPEGGIO LED (batteria non disponibile) =======
 void lampeggiaLED() {
   for (int i = 0; i < 3; i++) {
-    digitalWrite(LED_ROSSO, HIGH);
-    digitalWrite(LED_GIALLO, HIGH);
-    digitalWrite(LED_VERDE, HIGH);
+    digitalWrite(LED_ROSSO, ACCESO);
+    digitalWrite(LED_GIALLO, ACCESO);
+    digitalWrite(LED_VERDE, ACCESO);
     delay(200);
-    digitalWrite(LED_ROSSO, LOW);
-    digitalWrite(LED_GIALLO, LOW);
-    digitalWrite(LED_VERDE, LOW);
+    digitalWrite(LED_ROSSO, SPENTO);
+    digitalWrite(LED_GIALLO, SPENTO);
+    digitalWrite(LED_VERDE, SPENTO);
     delay(200);
   }
 }
@@ -418,9 +427,9 @@ void gestisciTastoIR(uint32_t codice) {
       batteriaCorrente = -1;
       lastStatoLED = millis();
       ledStato = false;
-      digitalWrite(LED_ROSSO, LOW);
-      digitalWrite(LED_GIALLO, LOW);
-      digitalWrite(LED_VERDE, LOW);
+      digitalWrite(LED_ROSSO, SPENTO);
+      digitalWrite(LED_GIALLO, SPENTO);
+      digitalWrite(LED_VERDE, SPENTO);
       Serial.println("✅ Sistema pronto - Seleziona un nuovo mezzo");
     } else {
       Serial.println("ℹ️ Nessun mezzo selezionato");
@@ -433,7 +442,6 @@ void gestisciTastoIR(uint32_t codice) {
     pubblicaBatteria();
     return;
   }
-
 
   if (codice == TASTI_IR[11]) {
     Serial.println("📊 Tasto LEGGI batteria premuto");
@@ -465,7 +473,25 @@ void gestisciTastoIR(uint32_t codice) {
     return;
   }
 
-  for (int i = 1; i < 10; i++) {  // Solo primi 7 tasti
+  if (codice == TASTI_IR[16] || codice == TASTI_IR[17]){
+    StaticJsonDocument<64> doc;
+    doc["action"] = (codice == TASTI_IR[17]) ? "next" : "prev";
+    doc["source"] = "arduino";
+
+    char buffer[64];
+    serializeJson(doc, buffer);
+
+    if(client.publish("mobishare/mezzi/paginazione",buffer)){
+      Serial.printf("📑 Richiesta pagina %s inviata\n", doc["action"]);
+      mezzoSelezionato = -1;
+      //digitalWrite(LED_ROSSO, SPENTO);
+      //digitalWrite(LED_GIALLO, SPENTO);
+      //digitalWrite(LED_VERDE, SPENTO);
+    }
+    return;
+  }
+
+  for (int i = 1; i < 10; i++) {  // Solo primi 9 tasti
     if (codice == TASTI_IR[i]) {
       int numeroTasto = i;
       Serial.printf("✅ Tasto %d riconosciuto\n", numeroTasto);
@@ -524,9 +550,9 @@ void selezionaMezzo(int indice) {
 
 
   lampeggioAttivo = false;
-  digitalWrite(LED_ROSSO, LOW);
-  digitalWrite(LED_GIALLO, LOW);
-  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_ROSSO, SPENTO);
+  digitalWrite(LED_GIALLO, SPENTO);
+  digitalWrite(LED_VERDE, SPENTO);
 
   aggiornaLEDInBaseAllaVisualizzazione();
 }
@@ -552,7 +578,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
   String t = String(topic);
 
-  if (t == "mobishare/mezzi/lista_completa") {
+  if (t == "mobishare/mezzi/lista_arduino") {
     Serial.println("🚗 Lista completa ricevuta");
     processaListaMezzi(message);
     listaRicevuta = true;
@@ -753,13 +779,13 @@ void cambiaVisualizzazioneLED() {
   
   // Feedback visivo - lampeggio di conferma
   for (int i = 0; i < 2; i++) {
-    digitalWrite(LED_ROSSO, HIGH);
-    digitalWrite(LED_GIALLO, HIGH);
-    digitalWrite(LED_VERDE, HIGH);
+    digitalWrite(LED_ROSSO, ACCESO);
+    digitalWrite(LED_GIALLO, ACCESO);
+    digitalWrite(LED_VERDE, ACCESO);
     delay(200);
-    digitalWrite(LED_ROSSO, LOW);
-    digitalWrite(LED_GIALLO, LOW);
-    digitalWrite(LED_VERDE, LOW);
+    digitalWrite(LED_ROSSO, SPENTO);
+    digitalWrite(LED_GIALLO, SPENTO);
+    digitalWrite(LED_VERDE, SPENTO);
     delay(200);
   }
   
@@ -771,9 +797,9 @@ void cambiaVisualizzazioneLED() {
 void aggiornaLEDInBaseAllaVisualizzazione() {
   if (mezzoSelezionato == -1) {
     // Nessun mezzo selezionato
-    digitalWrite(LED_ROSSO, LOW);
-    digitalWrite(LED_GIALLO, LOW);
-    digitalWrite(LED_VERDE, LOW);
+    digitalWrite(LED_ROSSO, SPENTO);
+    digitalWrite(LED_GIALLO, SPENTO);
+    digitalWrite(LED_VERDE, SPENTO);
     return;
   }
 
@@ -822,10 +848,11 @@ bool connectMQTT() {
   if (client.connect(clientId.c_str(), mqtt_user, mqtt_password)) {
     Serial.println("✅ MQTT connesso!");
 
-    client.subscribe("mobishare/mezzi/lista_completa", 0);
+    client.subscribe("mobishare/mezzi/lista_arduino", 0);
     client.subscribe("mobishare/mezzi/stato", 0);
     client.subscribe("mobishare/mezzi/batteria", 0);
     client.subscribe("mobishare/mezzi/comando", 0);
+    client.subscribe("mobishare/mezzi/paginazione", 0);
     client.subscribe("test/echo", 0);
 
     Serial.println("📥 Sottoscrizioni completate");
@@ -886,9 +913,9 @@ void setup() {
   pinMode(LED_ROSSO, OUTPUT);
   pinMode(LED_GIALLO, OUTPUT);
   pinMode(LED_VERDE, OUTPUT);
-  digitalWrite(LED_ROSSO, LOW);
-  digitalWrite(LED_GIALLO, LOW);
-  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_ROSSO, SPENTO);
+  digitalWrite(LED_GIALLO, SPENTO);
+  digitalWrite(LED_VERDE, SPENTO);
   Serial.println("💡 LED inizializzati");
 
   // Inizializza potenziometro
@@ -897,16 +924,18 @@ void setup() {
 
   // Mostra mappatura tasti
   Serial.println("\n🎮 MAPPATURA TASTI IR:");
-  Serial.println("   0 → Deseleziona mezzo");
-  Serial.println("   0-9 → Seleziona mezzo");
+  Serial.println("0 → Deseleziona mezzo");
+  Serial.println("0-9 → Seleziona mezzo");
   Serial.println("🎛️  POTENZIOMETRO:");
-  Serial.println("   Ruota per impostare la batteria del mezzo selezionato");
-  Serial.println("   Premi ST/REPT per leggere la batteria");
-  Serial.println("   Premi EQ per pubblicare e aggiornare i LED");
-  Serial.println("   ◀∣ Non disponibile");
-  Serial.println("   >∣∣ In uso");
-  Serial.println("   ▶∣ Disponibile");
-  Serial.println("   Premi FUNC/STOP per cambiare visualizzazione LED");
+  Serial.println("Ruota per impostare la batteria del mezzo selezionato");
+  Serial.println("Premi ST/REPT per leggere la batteria");
+  Serial.println("Premi EQ per pubblicare e aggiornare i LED");
+  Serial.println("◀∣ Non disponibile");
+  Serial.println(">∣∣ In uso");
+  Serial.println("▶∣ Disponibile");
+  Serial.println("Premi FUNC/STOP per cambiare visualizzazione LED");
+  Serial.println("Premi ▲ per andare avanti nella paginazione");
+  Serial.println("Premi ▼ per andare indietro nella paginazione");
   Serial.println("==========================================");
 
   statoConnessione = STATO_WIFI;
@@ -940,7 +969,7 @@ void loop() {
   lampeggiaLEDSequenziale();
   // Gestione IR
   if ((statoConnessione == STATO_PRONTO || statoConnessione == STATO_SELEZIONE) && irrecv.decode(&results)) {
-    if (!results.repeat && results.value != 0xFFFFFFFF) {  // Ignora ripetizioni e codici vuoti
+    if (!results.repeat && results.value != 0xFFFFFFFF && results.bits > 10) {  // Ignora ripetizioni e codici vuoti
       gestisciTastoIR(results.value);
     }
     irrecv.resume();
