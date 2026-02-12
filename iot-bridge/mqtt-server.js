@@ -1,6 +1,9 @@
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 
+let arduinoCurrentPage = 0;
+const PAGE_SIZE = 9;
+
 const { verifyMqttAuth } = require('./mqtt-auth');
 const { updateVehicleStatus, verificaPrenotazione, updateVehicleBattery } = require('./firestore-utils');
 const { generateVehicleLampJSON, updateMezzoLight, waitForEmulatorLink, syncAllLights, setupFirestoreSync } = require('./emulator-utils');
@@ -31,10 +34,10 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
-async function sendCompleteVehicleList() {
+async function sendCompleteVehicleList(isArduino = false) {
 	try {
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
-		const vehicles = [];
+		let vehicles = [];
 		
 		mezziSnap.forEach(doc => {
 			const mezzo = doc.data();
@@ -46,17 +49,32 @@ async function sendCompleteVehicleList() {
 				isElettrico: mezzo.isElettrico || false
 			});
 		});
+
+		vehicles.sort((a, b) => a.id - b.id);
+		if (isArduino) {
+			const start = arduinoCurrentPage * PAGE_SIZE;
+            const end = start + PAGE_SIZE;
+            const totalVehicles = vehicles.length;
+
+            vehicles = vehicles.slice(start, end);
+			console.log(`📤 Pagina ${arduinoCurrentPage + 1} per Arduino (Mezzi ${start + 1}-${Math.min(end, totalVehicles)})`);
+        } else {
+            console.log(`Invio completo per Dashboard: ${vehicles.length} mezzi.`);
+        }
 		
 		const completeListMessage = {
 			type: 'complete_list',
 			vehicles: vehicles,
 			count: vehicles.length,
+			page: arduinoCurrentPage,
 			timestamp: new Date().toISOString(),
 			source: 'mqtt_server'
 		};
+
+		const topicDestinazione = isArduino ? 'mobishare/mezzi/lista_arduino' : 'mobishare/mezzi/lista_completa'
 		
 		aedes.publish({
-			topic: 'mobishare/mezzi/lista_completa',
+			topic: topicDestinazione,
 			payload: JSON.stringify(completeListMessage)
 		});
 		
@@ -155,7 +173,7 @@ aedes.authorizePublish = (client, packet, callback) => {
 		return callback(new Error('Solo i gestori possono pubblicare su questo topic'));
 	}
 	
-	if (topic === 'mobishare/mezzi/prenotazione') {
+	if (['mobishare/mezzi/prenotazione', 'mobishare/mezzi/paginazione'].includes(topic)) {
 		return callback(null);
 	}
 	
@@ -173,7 +191,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 		return callback(null, sub);
 	}
 	
-	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta', 'mobishare/mezzi/batteria'].includes(topic)) {
+	if (['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche', 'mobishare/mezzi/risposta', 'mobishare/mezzi/batteria', 'mobishare/mezzi/paginazione'].includes(topic)) {
 		return callback(null, sub);
 	}
 	
@@ -197,8 +215,9 @@ aedes.on('publish', async (packet, client) => {
 		console.log(`🔍 MQTT Message [${topic}]:`, message.substring(0, 100) + '...');
 		
 		if (topic === 'system/request-vehicle-list') {
-			console.log('🎯 Richiesta lista completa veicoli');
-			await sendCompleteVehicleList();
+			const isArduino = (client.ruolo === 'device');
+			console.log(`🎯 Richiesta lista ricevuta da: ${client.userId} (Arduino: ${isArduino})`);
+			await sendCompleteVehicleList(isArduino);
 			return;
 		}
 		
@@ -300,6 +319,24 @@ aedes.on('publish', async (packet, client) => {
 				console.error('❌Errore prenotazione:', err.message);
 			}
 		}	
+
+		if (topic === 'mobishare/mezzi/paginazione') {
+			try {
+				const payload = JSON.parse(message);
+				if (payload.action === 'next') {
+					arduinoCurrentPage++;
+				} else if (payload.action === 'prev' && arduinoCurrentPage > 0) {
+					arduinoCurrentPage--;
+				}
+				
+				console.log(`📑 Paginazione: Richiesta pagina ${arduinoCurrentPage} da ${client.userId}`);
+				// Invia la nuova lista (passando true perché è per l'Arduino)
+				await sendCompleteVehicleList(true); 
+			} catch (err) {
+				console.error('❌ Errore nel payload di paginazione');
+			}
+			return;
+		}
 	} catch (error) {
 		console.error('❌Error processing message:', error);
 	}
