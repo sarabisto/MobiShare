@@ -1,21 +1,30 @@
-// Import Firebase auth functionality
+/**
+ * Gestione Reset Password
+ * 
+ * Questo script gestisce la funzionalità di recupero password tramite Firebase Authentication.
+ * Permette all'utente di inserire la propria email e ricevere un link per reimpostare la password.
+ */
+
+// Importazione delle funzionalità di Firebase Auth
 import { auth } from './firebase-config.js';
 import { sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Riferimenti agli elementi del DOM
     const resetForm = document.getElementById('reset-form');
     const resetEmailInput = document.getElementById('email');
-    const alertSuccess = document.getElementById('reset-success');
-    const alertError = document.getElementById('reset-error');
+    const alertSuccess = document.getElementById('reset-success'); // Alert per messaggi di successo
+    const alertError = document.getElementById('reset-error');     // Alert per messaggi di errore
 
-    // Hide initial alerts
+    // Nasconde gli alert iniziali
     if (alertSuccess) alertSuccess.classList.add('d-none');
     if (alertError) alertError.classList.add('d-none');
 
+    // Gestione invio del form di reset
     resetForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        // Clear previous alerts
+        // Pulisce eventuali messaggi precedenti
         if (alertSuccess) alertSuccess.classList.add('d-none');
         if (alertError) alertError.classList.add('d-none');
 
@@ -26,22 +35,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            // Send password reset email using Firebase
+            // Invia l'email di reset password tramite Firebase
             await sendPasswordResetEmail(auth, email);
             
-            // Show success message
+            // Mostra messaggio di successo
             showSuccess('Email inviata! Controlla la tua casella di posta.');
             resetForm.reset();
         } catch (error) {
             console.error('Error sending password reset email:', error);
             
-            // Handle different Firebase Auth errors
+            // Gestione errori specifici di Firebase Auth
             let errorMessage = '';
             switch (error.code) {
                 case 'auth/invalid-email':
                     errorMessage = 'Indirizzo email non valido.';
                     break;
                 case 'auth/user-not-found':
+                    // Per sicurezza, non riveliamo se l'email esiste o meno
+                    // Mostriamo lo stesso messaggio di successo generico
                     showSuccess('Se questa email è registrata, riceverai un link per reimpostare la password.');
                     resetForm.reset();
                     return;
@@ -53,6 +64,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    /**
+     * Mostra un messaggio di errore nell'alert dedicato.
+     * @param {string} message - Il messaggio da visualizzare
+     */
     function showError(message) {
         if (alertError) {
             alertError.textContent = message;
@@ -60,6 +75,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    /**
+     * Mostra un messaggio di successo nell'alert dedicato.
+     * @param {string} message - Il messaggio da visualizzare
+     */
     function showSuccess(message) {
         if (alertSuccess) {
             alertSuccess.textContent = message;
@@ -67,4 +86,3 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 });
-

@@ -1,20 +1,39 @@
+/**
+ * Gestione Pagamenti Stripe
+ * 
+ * Questa classe gestisce l'intero flusso di pagamento tramite Stripe Elements.
+ * Include:
+ * - Inizializzazione e montaggio del form della carta di credito.
+ * - Validazione dell'input utente.
+ * - Gestione della sicurezza aggiuntiva (verifica password o biometrica prima del pagamento).
+ * - Creazione e conferma del PaymentIntent lato server.
+ */
+
 class StripePaymentManager {
+	/**
+	 * Inizializza il gestore dei pagamenti.
+	 * @param {string} stripePublishableKey - Chiave pubblica Stripe fornita dal server.
+	 */
 	constructor(stripePublishableKey) {
-		this.stripe = Stripe(stripePublishableKey);
-		this.card = null;
-		this.elements = null;
-		this.paymentVerified = false;
-		this.cardValid = false;
-		this.currentAmount = 0;
-		this.paymentCallback = null;
+		this.stripe = Stripe(stripePublishableKey); // Istanza principale Stripe
+		this.card = null;       // Elemento UI per la carta
+		this.elements = null;   // Gruppo di elementi Stripe
+		this.paymentVerified = false; // Flag per indicare se l'autenticazione utente è avvenuta
+		this.cardValid = false;       // Flag validità dati carta
+		this.currentAmount = 0;       // Importo della transazione corrente
+		this.paymentCallback = null;  // Callback opzionale post-pagamento
 		
 		this.initializeStripe();
 		this.initializeEventListeners();
 	}
 	
+	/**
+	 * Configura gli elementi grafici di Stripe (campo carta).
+	 */
 	initializeStripe() {
 		this.elements = this.stripe.elements();
 		
+		// Stile personalizzato per adattarsi al tema del sito
 		const style = {
 			base: {
 				color: '#32325d',
@@ -33,25 +52,33 @@ class StripePaymentManager {
 		this.card = this.elements.create('card', { style });
 	}
 	
+	/**
+	 * Imposta i listener per gli eventi del DOM (apertura modali, input, submit).
+	 */
 	initializeEventListeners() {
+		// Monta il form della carta quando il modale si apre
 		document.getElementById('stripePaymentModal')?.addEventListener('shown.bs.modal', () => {
 			this.mountCardElement();
 		});
 		
+		// Smonta il form e resetta lo stato alla chiusura
 		document.getElementById('stripePaymentModal')?.addEventListener('hidden.bs.modal', () => {
 			this.unmountCardElement();
 			this.resetPaymentForm();
 		});
 		
+		// Aggiorna la visualizzazione dell'importo in tempo reale
 		document.getElementById('stripeAmountInput')?.addEventListener('input', (e) => {
 			this.updateAmountDisplay(e.target.value);
 		});
 		
+		// Gestione invio form pagamento (primo step)
 		document.getElementById('stripePaymentForm')?.addEventListener('submit', (e) => {
 			e.preventDefault();
 			this.handlePaymentSubmit();
 		});
 		
+		// Reset modale di sicurezza alla chiusura
 		document.getElementById('stripeSecurityModal')?.addEventListener('hidden.bs.modal', () => {
 			this.resetSecurityModal();
 		});
@@ -59,38 +86,54 @@ class StripePaymentManager {
 		this.initializeSecurityListeners();
 	}
 	
+	/**
+	 * Listener specifici per il modale di verifica sicurezza (Password/FaceID).
+	 */
 	initializeSecurityListeners() {
+		// Cambio metodo di verifica (Radio buttons)
 		document.querySelectorAll('input[name="verificationMethod"]').forEach(radio => {
 			radio.addEventListener('change', (e) => {
 				this.handleVerificationMethodChange(e.target.value);
 			});
 		});
 		
+		// Pulsante verifica password
 		document.getElementById('verifyPasswordBtn')?.addEventListener('click', () => {
 			this.verifyPassword();
 		});
 		
+		// Pulsante finale "Procedi con il pagamento" (dopo verifica)
 		document.getElementById('proceedPaymentBtn')?.addEventListener('click', () => {
 			this.executePaymentAfterVerification();
 		});
 	}
 	
+	/**
+	 * Inserisce il campo carta nel DOM.
+	 */
 	mountCardElement() {
 		if (this.card && !this.card._element) {
 			this.card.mount('#stripeCardElement');
 			
+			// Ascolta cambiamenti per validazione in tempo reale
 			this.card.on('change', (event) => {
 				this.handleCardChange(event);
 			});
 		}
 	}
 	
+	/**
+	 * Rimuove il campo carta dal DOM.
+	 */
 	unmountCardElement() {
 		if (this.card && this.card._element) {
 			this.card.unmount();
 		}
 	}
 	
+	/**
+	 * Gestisce la validazione visuale del campo carta.
+	 */
 	handleCardChange(event) {
 		const displayError = document.getElementById('stripeCardErrors');
 		
@@ -105,6 +148,9 @@ class StripePaymentManager {
 		}
 	}
 	
+	/**
+	 * Abilita/Disabilita il pulsante di pagamento in base alla validità del form.
+	 */
 	toggleSubmitButton(enabled) {
 		const submitBtn = document.getElementById('stripeSubmitButton');
 		if (!submitBtn) return;
@@ -126,6 +172,10 @@ class StripePaymentManager {
 		}
 	}
 	
+	/**
+	 * Primo step del pagamento: Validazione importo e creazione metodo di pagamento.
+	 * Se tutto ok, apre il modale di sicurezza.
+	 */
 	async handlePaymentSubmit() {
 		if (!this.cardValid) {
 			this.showCardError('Completa i dati della carta prima di procedere');
@@ -140,6 +190,7 @@ class StripePaymentManager {
 		
 		this.currentAmount = amount;
 		
+		// UI Loading state
 		const submitBtn = document.getElementById('stripeSubmitButton');
 		const btnContent = document.getElementById('stripeButtonContent');
 		const btnLoading = document.getElementById('stripeButtonLoading');
@@ -151,6 +202,7 @@ class StripePaymentManager {
 		}
 		
 		try {
+			// Crea il PaymentMethod con Stripe
 			const { error, paymentMethod } = await this.stripe.createPaymentMethod({
 				type: 'card',
 				card: this.card,
@@ -162,8 +214,10 @@ class StripePaymentManager {
 				return;
 			}
 			
+			// Se successo, procedi alla verifica di sicurezza
 			this.openSecurityModal(amount);
 			
+			// Ripristina UI
 			if (submitBtn) {
 				submitBtn.disabled = false;
 				if (btnContent) btnContent.classList.remove('d-none');
@@ -183,6 +237,9 @@ class StripePaymentManager {
 		securityModal.show();
 	}
 	
+	/**
+	 * Verifica la password dell'utente tramite API backend.
+	 */
 	async verifyPassword() {
 		const password = document.getElementById('securityPassword').value;
 		const verifyBtn = document.getElementById('verifyPasswordBtn');
@@ -218,6 +275,9 @@ class StripePaymentManager {
 		}
 	}
 	
+	/**
+	 * Abilita il pulsante finale di pagamento dopo verifica riuscita.
+	 */
 	enablePaymentProceed() {
 		this.paymentVerified = true;
 		const proceedBtn = document.getElementById('proceedPaymentBtn');
@@ -227,10 +287,17 @@ class StripePaymentManager {
 		}
 	}
 	
+	/**
+	 * Esegue il pagamento effettivo:
+	 * 1. Crea PaymentIntent sul server.
+	 * 2. Conferma il pagamento con Stripe.
+	 * 3. Notifica il server del successo per aggiornare il saldo.
+	 */
 	async executePaymentAfterVerification() {
 		const submitBtn = document.getElementById('stripeSubmitButton');
 		const proceedBtn = document.getElementById('proceedPaymentBtn');
 		
+		// Disabilita pulsanti durante l'elaborazione
 		if (submitBtn) {
 			submitBtn.disabled = true;
 			submitBtn.classList.add('btn-secondary');
@@ -243,7 +310,7 @@ class StripePaymentManager {
 		}
 		
 		try {
-			// Crea Payment Intent
+			// 1. Crea Payment Intent
 			const response = await fetch('/create-payment-intent', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -254,6 +321,7 @@ class StripePaymentManager {
 			
 			const { clientSecret, paymentIntentId } = await response.json();
 			
+			// 2. Conferma con Stripe
 			const { error, paymentIntent } = await this.stripe.confirmCardPayment(clientSecret, {
 				payment_method: { card: this.card }
 			});
@@ -262,6 +330,7 @@ class StripePaymentManager {
 				this.showCardError(error.message);
 				this.enablePaymentButtons();
 			} else if (paymentIntent.status === 'succeeded') {
+				// 3. Conferma finale al server
 				await this.confirmPaymentOnServer(this.currentAmount, paymentIntentId);
 			}
 		} catch (error) {
@@ -377,6 +446,10 @@ class StripePaymentManager {
 		this.resetSecurityModal();
 	}
 	
+	/**
+	 * Metodo pubblico per inizializzare un pagamento con parametri specifici.
+	 * Utile per chiamate da altre parti dell'applicazione (es. dashboard).
+	 */
 	initializePayment(minAmount = 1, maxAmount = 100, defaultAmount = 5.00, infoMessage = '') {
 		const amountInput = document.getElementById('stripeAmountInput');
 		const helpText = document.getElementById('amountHelpText');
@@ -413,8 +486,13 @@ class StripePaymentManager {
 	}
 }
 
+// Variabile globale per l'istanza del manager
 let stripePaymentManager;
 
+/**
+ * Funzione globale per inizializzare il sistema di pagamento.
+ * Viene chiamata dalla pagina HTML principale passando la chiave pubblica.
+ */
 function initializeStripePayment(stripePublishableKey) {
 	if (!stripePaymentManager) {
 		stripePaymentManager = new StripePaymentManager(stripePublishableKey);
@@ -425,6 +503,7 @@ function initializeStripePayment(stripePublishableKey) {
 	return stripePaymentManager;
 }
 
+// Pulizia modali Bootstrap residui (fix per problemi di scrolling)
 document.addEventListener('hidden.bs.modal', function () {
 	const openModals = document.querySelectorAll('.modal.show');
 	

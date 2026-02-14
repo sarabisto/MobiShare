@@ -1,11 +1,26 @@
+/**
+ * Utility per l'Emulatore Philips Hue
+ * 
+ * Questo modulo gestisce l'integrazione con un emulatore Philips Hue locale.
+ * Permette di simulare le luci dei veicoli (es. fari o indicatori di stato)
+ * sincronizzandole con lo stato dei mezzi nel database Firestore.
+ */
+
 const admin = require('firebase-admin');
 const path = require("path");
 const fs = require("fs");
 const axios = require("axios");
 
+// Configurazione base URL dell'emulatore Hue
 const HUE_EMULATOR_BASE_URL = 'http://localhost:8300/api';
-let HUE_USERNAME = null;
+let HUE_USERNAME = null; // Username ottenuto dopo la registrazione (link button)
 
+/**
+ * Tenta di registrare un nuovo utente sull'emulatore Hue.
+ * Richiede che il "link button" fisico o virtuale sia stato premuto.
+ * 
+ * @returns {Promise<string|null>} L'username generato o null se fallisce.
+ */
 async function registerHueUser() {
 	try {
 		const response = await axios.post(`${HUE_EMULATOR_BASE_URL}`, {
@@ -28,6 +43,10 @@ async function registerHueUser() {
 	return null;
 }
 
+/**
+ * Genera il file di configurazione JSON per l'emulatore Hue.
+ * Crea una "luce" virtuale per ogni veicolo presente nel database Firestore.
+ */
 async function generateVehicleLampJSON() {
 	const filePath = path.join('hue-emulator', 'hue-emulator.json');
 	const lights = {};
@@ -41,11 +60,12 @@ async function generateVehicleLampJSON() {
 			const mezzoId = Number(mezzoData.id);
 			mezziIds.push(mezzoId);
 			
+			// Configurazione di default per ogni luce (veicolo)
 			lights[mezzoId] = {
 				state: {
 					on: true,
 					bri: 254,
-					hue: 4444 + mezzoId * 1000,
+					hue: 4444 + mezzoId * 1000, // Colore diverso per ogni ID per distinguerli
 					sat: 254,
 					xy: [0.0, 0.0],
 					ct: 0,
@@ -66,6 +86,7 @@ async function generateVehicleLampJSON() {
 			};
 		});
 		
+		// Struttura completa del file di configurazione Hue
 		const hueConfig = {
 			lights,
 			config: {
@@ -89,6 +110,10 @@ async function generateVehicleLampJSON() {
 	}
 }
 
+/**
+ * Sincronizza lo stato di tutte le luci con lo stato attuale dei veicoli nel DB.
+ * Utile all'avvio per allineare l'emulatore.
+ */
 async function syncAllLights() {
 	try {
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
@@ -104,6 +129,12 @@ async function syncAllLights() {
 	}
 }
 
+/**
+ * Aggiorna il colore e lo stato di una singola luce (veicolo) sull'emulatore.
+ * 
+ * @param {number} mezzoId - ID del veicolo (corrisponde all'ID della luce)
+ * @param {string} stato - Stato del veicolo (determina il colore)
+ */
 async function updateMezzoLight(mezzoId, stato) {
 	if (!HUE_USERNAME) return;
 	
@@ -114,6 +145,7 @@ async function updateMezzoLight(mezzoId, stato) {
 		let hue = 0;
 		let sat = 0;
 		
+		// Mappa stati -> colori
 		switch (stato) {
 			case 'sbloccato':
 			case 'Disponibile':
@@ -139,6 +171,7 @@ async function updateMezzoLight(mezzoId, stato) {
 				on = false; // Spento
 		}
 		
+		// Chiamata API all'emulatore Hue
 		await axios.put(`${HUE_EMULATOR_BASE_URL}/${HUE_USERNAME}/lights/${lightId}/state`, {
 			on,
 			hue,
@@ -154,6 +187,14 @@ async function updateMezzoLight(mezzoId, stato) {
 	}
 }
 
+/**
+ * Attende che l'emulatore Hue sia pronto e che l'utente prema il link button.
+ * Riprova periodicamente fino al timeout.
+ * 
+ * @param {number} timeoutMs - Tempo massimo di attesa (default 60s)
+ * @param {number} intervalMs - Intervallo tra i tentativi (default 5s)
+ * @returns {Promise<boolean>} True se connesso con successo
+ */
 async function waitForEmulatorLink(timeoutMs = 60000, intervalMs = 5000) {
 	const start = Date.now();
 	while (Date.now() - start < timeoutMs) {
@@ -165,6 +206,9 @@ async function waitForEmulatorLink(timeoutMs = 60000, intervalMs = 5000) {
 	return false;
 }
 
+/**
+ * Pubblica un messaggio MQTT quando un veicolo viene aggiunto o rimosso dal DB.
+ */
 async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
 	try {
 		if (!global.aedesInstance) return;
@@ -190,6 +234,11 @@ async function syncVehicleAddRemove(changeType, mezzoId, mezzoData) {
 	}
 }
 
+/**
+ * Configura i listener in tempo reale su Firestore.
+ * Reagisce a modifiche, aggiunte o rimozioni di veicoli nel database
+ * e propaga i cambiamenti via MQTT e alle luci Hue.
+ */
 function setupFirestoreSync() {	
 	admin.firestore().collection('mezzi')
 		.onSnapshot((snapshot) => {
@@ -221,6 +270,7 @@ function setupFirestoreSync() {
 							source: 'firestore_sync'
 						};
 						
+						// Pubblica aggiornamento stato via MQTT
 						global.aedesInstance.publish({
 							topic: 'mobishare/mezzi/stato',
 							payload: JSON.stringify(statoMessage),
@@ -228,6 +278,7 @@ function setupFirestoreSync() {
 							retain: true
 						});
 						
+						// Aggiorna luce Hue
 						updateMezzoLight(mezzoId, mezzoData.stato);
 						break;
 				}

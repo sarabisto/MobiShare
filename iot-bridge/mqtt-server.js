@@ -1,15 +1,26 @@
+/**
+ * MQTT Server Bridge per Mobishare
+ * 
+ * Questo modulo implementa un broker MQTT completo (basato su Aedes) che funge da ponte
+ * tra i dispositivi IoT (veicoli, luci smart).
+ * Gestisce l'autenticazione dei client, lo smistamento dei messaggi e la sincronizzazione
+ * con il database Firestore.
+ */
+
 const admin = require('firebase-admin');
 const dotenv = require('dotenv');
 
 let arduinoCurrentPage = 0;
 const PAGE_SIZE = 9;
 
+// Importazione moduli helper
 const { verifyMqttAuth } = require('./mqtt-auth');
 const { updateVehicleStatus, verificaPrenotazione, updateVehicleBattery } = require('./firestore-utils');
 const { generateVehicleLampJSON, updateMezzoLight, waitForEmulatorLink, syncAllLights, setupFirestoreSync } = require('./emulator-utils');
 
 dotenv.config();
 
+// Inizializzazione Firebase Admin SDK
 try {
 	admin.app();
 	console.log('Using existing Firebase Admin instance');
@@ -22,11 +33,12 @@ try {
 	console.log('Firebase Admin initialized in MQTT server');
 }
 
+// Configurazione Broker MQTT (Aedes)
 const aedes = require('aedes')();
 const net = require('net');
 const http = require('http');
 const websocketStream = require('websocket-stream');
-let HUE_USERNAME = null;
+let HUE_USERNAME = null; // Username per il bridge Philips Hue (se presente)
 
 const mqttPort = process.env.MQTT_PORT || 1883;
 const wsPort = process.env.MQTT_WS_PORT || 9001;
@@ -34,6 +46,12 @@ const wsPort = process.env.MQTT_WS_PORT || 9001;
 const tcpServer = net.createServer(aedes.handle);
 const httpServer = http.createServer();
 
+/**
+ * Invia la lista completa dei veicoli ai client connessi.
+ * Supporta la paginazione per client con risorse limitate (es. Arduino).
+ * 
+ * @param {boolean} isArduino - Se true, invia solo una pagina di risultati
+ */
 async function sendCompleteVehicleList(isArduino = false) {
 	try {
 		const mezziSnap = await admin.firestore().collection('mezzi').get();
@@ -51,6 +69,8 @@ async function sendCompleteVehicleList(isArduino = false) {
 		});
 
 		vehicles.sort((a, b) => a.id - b.id);
+		
+		// Logica di paginazione per Arduino
 		if (isArduino) {
 			const start = arduinoCurrentPage * PAGE_SIZE;
             const end = start + PAGE_SIZE;
@@ -85,15 +105,21 @@ async function sendCompleteVehicleList(isArduino = false) {
 	}
 }
 
+/**
+ * Avvia il server MQTT (TCP e WebSocket).
+ * Tenta anche di connettersi all'emulatore Philips Hue se disponibile.
+ */
 async function startMqttServer() {
 	console.log('Starting MQTT server...');
 	
 	try {
-		const username = await waitForEmulatorLink(30000); // Timeout 30 secondi, altrimenti solo web
+		// Tenta il collegamento con l'emulatore Hue (timeout 30s)
+		const username = await waitForEmulatorLink(30000); 
 		if (username) {
 			HUE_USERNAME = username;
 			console.log('✅ Hue Emulator (java) connesso');
 			
+			// Inizializza luci e sincronizzazione
 			await generateVehicleLampJSON();
 			setupFirestoreSync();
 			await syncAllLights();
@@ -107,10 +133,12 @@ async function startMqttServer() {
 	
 	global.aedesInstance = aedes;
 	
+	// Avvio server TCP (standard MQTT)
 	tcpServer.listen(mqttPort, () => {
 		console.log(`🚀--> MQTT TCP server listening on port ${mqttPort}`);
 	});
 	
+	// Avvio server WebSocket (per client web/browser)
 	websocketStream.createServer({server: httpServer}, aedes.handle);
 	httpServer.listen(wsPort, () => {
 		console.log(`🚀--> MQTT WebSocket server listening on port ${wsPort}`);
@@ -123,6 +151,7 @@ async function startMqttServer() {
 	};
 }
 
+// Evento: Nuovo client connesso
 aedes.on('client', (client) => {
 	console.log('Nuovo client connesso:', {
 		id: client.id,
@@ -132,6 +161,7 @@ aedes.on('client', (client) => {
 	});
 });
 
+// Middleware di Autenticazione
 aedes.authenticate = async (client, username, password, callback) => {
 	try {
 		if (!username || !password) {
@@ -139,6 +169,7 @@ aedes.authenticate = async (client, username, password, callback) => {
 			return callback(null, false);
 		}
 		
+		// Verifica credenziali tramite modulo esterno (es. Firebase Auth o DB locale)
 		const { success, uid, ruolo } = await verifyMqttAuth(username, password.toString());
 		if (success) {
 			console.log(`✅ Autenticato l'utente: ${username} (UID: ${uid}, ruolo: ${ruolo})`);
@@ -155,6 +186,7 @@ aedes.authenticate = async (client, username, password, callback) => {
 	}
 };
 
+// Middleware di Autorizzazione Pubblicazione (ACL)
 aedes.authorizePublish = (client, packet, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -162,10 +194,12 @@ aedes.authorizePublish = (client, packet, callback) => {
 	
 	const topic = packet.topic;
 	
+	// Server e dispositivi IoT hanno permessi completi
 	if (client.ruolo === 'server' || client.ruolo === 'device') {
 		return callback(null);
 	}
 	
+	// Regole per topic specifici
 	if (['mobishare/test', 'mobishare/mezzi/comando'].includes(topic)) {
 		if (client.ruolo === 'gestore') {
 			return callback(null);
@@ -180,6 +214,7 @@ aedes.authorizePublish = (client, packet, callback) => {
 	callback(new Error('Unauthorized topic'));
 };
 
+// Middleware di Autorizzazione Sottoscrizione
 aedes.authorizeSubscribe = (client, sub, callback) => {
 	if (!client.userId) {
 		return callback(new Error('Unauthorized'));
@@ -205,6 +240,7 @@ aedes.authorizeSubscribe = (client, sub, callback) => {
 	return callback(new Error('Unauthorized subscription'));
 };
 
+// Gestione messaggi pubblicati
 aedes.on('publish', async (packet, client) => {
 	if (!client) return;
 	
@@ -214,6 +250,7 @@ aedes.on('publish', async (packet, client) => {
 		
 		console.log(`🔍 MQTT Message [${topic}]:`, message.substring(0, 100) + '...');
 		
+		// Richiesta lista veicoli
 		if (topic === 'system/request-vehicle-list') {
 			const isArduino = (client.ruolo === 'device');
 			console.log(`🎯 Richiesta lista ricevuta da: ${client.userId} (Arduino: ${isArduino})`);
@@ -221,6 +258,7 @@ aedes.on('publish', async (packet, client) => {
 			return;
 		}
 		
+		// Comandi ai veicoli (blocca, sblocca, aggiorna batteria)
 		if (topic === 'mobishare/mezzi/comando') {
 			try {
 				const comando = JSON.parse(message);
@@ -234,6 +272,7 @@ aedes.on('publish', async (packet, client) => {
 				} else if (comando.action === 'in_uso') {
 					nuovoStato = 'In uso';
 				} else if(comando.action === 'batteria') {
+					// Aggiornamento livello batteria
 					await updateVehicleBattery(comando.mezzoId, comando.batteria);
 
 					const statoMessage = {
@@ -256,6 +295,7 @@ aedes.on('publish', async (packet, client) => {
 					console.log(`✅ Messaggio batteria pubblicato per mezzo ${comando.mezzoId}`);
 				}
 				
+				// Se c'è un cambio di stato, aggiorna DB e luci
 				if (nuovoStato) {
 					await updateVehicleStatus(comando.mezzoId, nuovoStato);
 					
@@ -288,6 +328,7 @@ aedes.on('publish', async (packet, client) => {
 			}
 		}
 		
+		// Gestione prenotazioni
 		if (topic === 'mobishare/mezzi/prenotazione') {
 			try {
 				const prenotazione = JSON.parse(message);
@@ -320,6 +361,7 @@ aedes.on('publish', async (packet, client) => {
 			}
 		}	
 
+		// Gestione paginazione (es. per scorrere lista su display Arduino)
 		if (topic === 'mobishare/mezzi/paginazione') {
 			try {
 				const payload = JSON.parse(message);
@@ -342,14 +384,17 @@ aedes.on('publish', async (packet, client) => {
 	}
 });
 
+// Gestione errori client
 aedes.on('clientError', (client, err) => {
 	console.log(`❌ Client error (${client?.id || 'unknown'}):`, err.message);
 });
 
+// Gestione errori connessione
 aedes.on('connectionError', (client, err) => {
 	console.log(`❌ Connection error (${client?.id || 'unknown'}):`, err.message);
 });
 
+// Gestione disconnessione client
 aedes.on('clientDisconnect', (client) => {
 	console.log('📤 Client disconnesso:', {
 		id: client.id,
