@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "mqtt": "node iot-bridge/start.js",
+    "emulator": "node server-emulator.js",
     "dev": "concurrently \"nodemon server.js\" \"nodemon iot-bridge/start.js\"",
     "prod": "concurrently \"node server.js\" \"node iot-bridge/start.js\""
   },

@@ -1,3 +1,17 @@
+/**
+ * Server Principale MobiShare
+ * 
+ * Questo è il file principale dell'applicazione backend Node.js.
+ * Gestisce:
+ * - Configurazione del server Express e middleware
+ * - Connessione a Firebase (Firestore, Auth)
+ * - Integrazione con Stripe per i pagamenti
+ * - Integrazione con MQTT per la comunicazione IoT
+ * - Routing delle pagine web e API
+ * - Logica di business per noleggi, utenti e gestione flotta
+ * - Integrazione con servizi AI esterni (Python)
+ */
+
 const express = require('express');
 const path = require('path');
 const admin = require('firebase-admin');
@@ -9,6 +23,7 @@ const axios = require('axios')
 const FormData = require('form-data');
 const fileUpload = require('express-fileupload');
 
+// Importazione moduli di autenticazione
 const {
 	loginUser,
 	registerUser,
@@ -22,10 +37,10 @@ const app = express();
 const port = process.env.PORT || 3000;
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
-// Load service account for Firebase Admin SDK
+// Caricamento credenziali Firebase Admin SDK
 const serviceAccount = require('./serviceAccountKey.json');
 
-// Configure Firebase Admin SDK
+// Configurazione Firebase Admin SDK
 const firebaseConfig = {
 	credential: admin.credential.cert(serviceAccount),
 	databaseURL: process.env.FIREBASE_DATABASE_URL
@@ -33,7 +48,7 @@ const firebaseConfig = {
 
 console.log('Firebase Admin SDK configured with serviceAccountKey.json');
 
-// Initialize Firebase Admin
+// Inizializzazione Firebase Admin
 try {
 	admin.initializeApp(firebaseConfig);
 	console.log('Firebase Admin SDK initialized successfully');
@@ -42,27 +57,34 @@ try {
 	process.exit(1);
 }
 
-// Configurazioni MQTT
+// --- Configurazioni MQTT ---
 const MQTT_HOST = process.env.MQTT_HOST || 'localhost';
 const MQTT_PORT = process.env.MQTT_PORT || 1883;
 
 let mqttClient;
 
+/**
+ * Stabilisce una connessione MQTT per un utente specifico.
+ * Utilizza un Custom Token Firebase per l'autenticazione sul broker.
+ */
 async function connectMqttClient(userId, ruolo) {
 	try {
 		if (!userId) {
 			throw new Error('User ID non fornito per la connessione MQTT');
 		}
 		
+		// Se già connesso e non è un gestore (che ha permessi speciali), riusa la connessione o chiudi se necessario
 		if (ruolo !== 'gestore' && mqttClient && mqttClient.connected) {
 			mqttClient.end();
 			return;
 		}
 		
+		// Genera token per autenticazione MQTT
 		const customToken = await admin.auth().createCustomToken(userId);
 		const { initializeApp } = require('firebase/app');
 		const { getAuth, signInWithCustomToken } = require('firebase/auth');
 		
+		// Configurazione client Firebase temporaneo per ottenere ID token
 		const firebaseClientApp = initializeApp({
 			apiKey: process.env.FIREBASE_API_KEY,
 			authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -73,27 +95,25 @@ async function connectMqttClient(userId, ruolo) {
 		const userCredential = await signInWithCustomToken(auth, customToken);
 		const idToken = await userCredential.user.getIdToken();
 		
+		// Connessione al broker
 		mqttClient = mqtt.connect(`mqtt://${MQTT_HOST}:${MQTT_PORT}`, {
 			username: userId,
 			password: idToken,
-			reconnectPeriod: 0 // Disabilita riconnessione automatica
+			reconnectPeriod: 0 // Disabilita riconnessione automatica per evitare loop
 		});
 		
 		mqttClient.on('connect', () => {
 			console.log(`Utente ${userId} (${ruolo}) connesso al broker MQTT`);
 			
+			// Sottoscrizioni basate sul ruolo
 			if (ruolo === 'gestore') {
 				mqttClient.subscribe('mobishare/mezzi/comando', (err) => {
-					if (err) {
-						console.error('Errore nella sottoscrizione al topic comandi:', err);
-					}
+					if (err) console.error('Errore nella sottoscrizione al topic comandi:', err);
 				});
 			}
 			
 			mqttClient.subscribe(['mobishare/mezzi/stato', 'mobishare/mezzi/notifiche'], (err) => {
-				if (err) {
-					console.error('Errore nella sottoscrizione ai topic generali:', err);
-				}
+				if (err) console.error('Errore nella sottoscrizione ai topic generali:', err);
 			});
 		});
 		
@@ -116,7 +136,7 @@ async function connectMqttClient(userId, ruolo) {
 
 module.exports.mqttClient = mqttClient;
 
-//----------------------------------------@----------------------------------------------------------
+// --- Configurazione Express e Middleware ---
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -131,12 +151,13 @@ app.use(session({
 	saveUninitialized: false,
 	cookie: {
 		secure: process.env.NODE_ENV === 'production',
-		maxAge: 60 * 60 * 24 * 5 * 1000 // 5 days
+		maxAge: 60 * 60 * 24 * 5 * 1000 // 5 giorni
 	}
 }));
 
+// Middleware globale per variabili locali (configurazione Firebase frontend, messaggi flash)
 app.use((req, res, next) => {
-	// Firebase config
+	// Configurazione Firebase per il frontend
 	res.locals.firebaseConfig = {
 		apiKey: process.env.FIREBASE_API_KEY,
 		authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -147,19 +168,19 @@ app.use((req, res, next) => {
 		measurementId: process.env.FIREBASE_MEASUREMENT_ID
 	};
 	
-	// Flash messages
+	// Gestione messaggi flash (successo/errore)
 	res.locals.success = req.session.success;
 	res.locals.error = req.session.error;
 	res.locals.errors = req.session.errors;
 	res.locals.formData = req.session.formData;
 	
-	// Clear flash messages
+	// Pulizia messaggi dopo l'uso
 	['success', 'error', 'errors', 'formData'].forEach(key => delete req.session[key]);
 	
 	next();
 });
 
-// Middleware per verificare l'autenticazione
+// Middleware per verificare l'autenticazione tramite cookie di sessione
 const checkAuth = async (req, res, next) => {
 	const sessionCookie = req.cookies.session || '';
 	
@@ -168,6 +189,7 @@ const checkAuth = async (req, res, next) => {
 			const { success, user, error } = await verifySessionCookie(sessionCookie);
 			
 			if (success) {
+				// Recupera dati aggiuntivi utente da Firestore
 				const userDoc = await admin.firestore().collection('users').doc(user.uid).get();
 				
 				if (userDoc.exists) {
@@ -195,6 +217,7 @@ const checkAuth = async (req, res, next) => {
 	next();
 };
 
+// Middleware per proteggere rotte che richiedono login
 const requireLogged = (req, res, next) => {
 	if (!req.user) {
 		req.session.error = 'Devi effettuare l\'accesso per poter svolgere questa operazione.';
@@ -203,6 +226,7 @@ const requireLogged = (req, res, next) => {
 	next();
 };
 
+// Middleware per proteggere rotte che richiedono profilo attivo (non sospeso)
 const requireAttivo = (req, res, next) => {
 	requireLogged(req, res, () => {
 		if (req.user.stato_profilo !== 'attivo') {
@@ -213,6 +237,7 @@ const requireAttivo = (req, res, next) => {
 	});
 };
 
+// Middleware per proteggere rotte riservate ai gestori
 const requireGestore = (req, res, next) => {
 	requireLogged(req, res, () => {
 		if (req.user.ruolo !== 'gestore') {
@@ -225,7 +250,9 @@ const requireGestore = (req, res, next) => {
 
 app.use(checkAuth);
 
-//funzione per la geolicalizzazione degli indirizzi dei parcheggi
+/**
+ * Ottiene le coordinate geografiche (lat, lon) da un indirizzo usando OpenStreetMap Nominatim.
+ */
 async function getCoordinates(via) {
 	try {
 		const response = await axios.get('https://nominatim.openstreetmap.org/search', {
@@ -249,6 +276,7 @@ async function getCoordinates(via) {
 	}
 }
 
+// Helper per operazioni comuni su Firestore
 const db = admin.firestore();
 const firestoreHelpers = {
 	getCollection: async (collectionName) => {
@@ -299,16 +327,25 @@ const firestoreHelpers = {
 	}
 };
 
+// Rende l'utente disponibile in tutte le viste
 app.use((req, res, next) => {
 	res.locals.user = req.user;
 	next();
 });
 
+// --- Rotte Pubbliche e Dashboard ---
+
+/**
+ * [GET] /
+ * Homepage / Dashboard principale.
+ * Carica i dati dei parcheggi, mezzi, tariffe e statistiche (se gestore).
+ */
 app.get('/', async (req, res) => {
 	if (req.user == null) {
 		res.redirect('login');
 	} else {
 		try {
+			// Recupero dati per la dashboard
 			const [mezzi, parcheggiSnapshot, utentiSospesiSnapshot, tariffeSnapshot, danniSnap] = await Promise.all([
 				firestoreHelpers.getCollection('mezzi'),
 				firestoreHelpers.getCollection('parcheggi'),
@@ -317,6 +354,7 @@ app.get('/', async (req, res) => {
 				firestoreHelpers.getCollection('danni')
 			]);
 			
+			// Calcolo disponibilità parcheggi
 			const parcheggi = parcheggiSnapshot.map(parcheggio => {
 				const mezziDisponibili = mezzi.filter(m => m.id_parcheggio === parcheggio.id && m.stato === 'Disponibile').length;
 				return {
@@ -328,6 +366,7 @@ app.get('/', async (req, res) => {
 			const numeroUtentiSospesi = utentiSospesiSnapshot.length;
 			const tariffe = tariffeSnapshot;
 			
+			// Statistiche manutenzione
 			const mezziBatteriaScarica = danniSnap.filter(d => d.tipoDanno && d.tipoDanno.includes('Batteria scarica'));
 			const numeroMezziBatteriaScarica = new Set(mezziBatteriaScarica.map(d => d.mezzoId)).size;
 			const mezziInManutenzione = new Set(danniSnap.map(d => d.mezzoId));
@@ -350,7 +389,11 @@ app.get('/', async (req, res) => {
 		}
 	}
 });
-// Password reset route - only handles the page rendering, actual reset is client-side
+
+/**
+ * [GET] /reset-password
+ * Pagina per il recupero della password.
+ */
 app.get('/reset-password', (req, res) => {
 	res.render('reset-password', {
 		title: 'MobiShare - Reimposta Password',
@@ -358,6 +401,13 @@ app.get('/reset-password', (req, res) => {
 	});
 });
 
+// --- Gestione Credito e Pagamenti ---
+
+/**
+ * [GET] /gestione-credito
+ * Pagina per visualizzare lo storico ricariche e aggiungere credito.
+ * Richiede: Profilo Attivo.
+ */
 app.get('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
@@ -386,17 +436,16 @@ app.get('/gestione-credito', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /gestione-credito
+ * Gestisce la richiesta di ricarica (preparazione importo).
+ */
 app.post('/gestione-credito', requireAttivo, async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
 	try {
 		const totaleRicarica = Number(req.body.valoredacaricare);
 		const returnTo = req.query.return || req.body.return || null;
-		
-		/*if (totaleRicarica <= 1) {
-			req.session.error = 'L\'importo deve essere maggiore di 1';
-			return res.redirect(`/gestione-credito${returnTo ? ('?return=' + encodeURIComponent(returnTo)) : ''}`);
-		}*/
 		
 		if (totaleRicarica > 1000) {
 			req.session.error = 'L\'importo massimo per una ricarica è di €1000';
@@ -431,7 +480,10 @@ app.post('/gestione-credito', requireAttivo, async (req, res) => {
 	}
 });
 
-// endpoint pagamento Stripe
+/**
+ * [POST] /conferma-ricarica-stripe
+ * Webhook/Endpoint per confermare il pagamento Stripe e aggiornare il saldo utente.
+ */
 app.post('/conferma-ricarica-stripe', async (req, res) => {
 	if (!req.user) {
 		req.session.error = 'Utente non autenticato';
@@ -442,11 +494,13 @@ app.post('/conferma-ricarica-stripe', async (req, res) => {
 		const { amount, paymentIntentId } = req.body;
 		const totaleRicarica = Number(amount);
 		
+		// Aggiorna saldo utente
 		const userRef = admin.firestore().collection('users').doc(req.user.uid);
 		await userRef.update({
 			saldo: admin.firestore.FieldValue.increment(totaleRicarica)
 		});
 		
+		// Registra transazione
 		await admin.firestore().collection('ricariche').add({
 			userId: req.user.uid,
 			importo: totaleRicarica,
@@ -471,6 +525,12 @@ app.post('/conferma-ricarica-stripe', async (req, res) => {
 	}
 });
 
+// --- Profilo e Storico ---
+
+/**
+ * [GET] /profile
+ * Visualizza il profilo utente.
+ */
 app.get('/profile', (req, res) => {
 	if (!req.user) {
 		return res.redirect('/login');
@@ -482,6 +542,10 @@ app.get('/profile', (req, res) => {
 	});
 });
 
+/**
+ * [GET] /rate
+ * Visualizza la pagina delle tariffe.
+ */
 app.get('/rate', async (req, res) => {
 	try {
 		const tariffe = await firestoreHelpers.getCollection('tariffe');
@@ -498,13 +562,17 @@ app.get('/rate', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /rides
+ * Visualizza lo storico delle corse dell'utente.
+ */
 app.get('/rides', async (req, res) => {
     if (!req.user) {
         return res.redirect('/login');
     }
 
     try {
-        // Recupera le ultime 50 corse dell'utente, ordinate dalla più recente
+        // Recupera le ultime 50 corse dell'utente
         const ridesSnapshot = await db.collection('rides')
             .where('userId', '==', req.user.uid)
             .orderBy('startTime', 'desc')
@@ -513,6 +581,7 @@ app.get('/rides', async (req, res) => {
 
         const rides = ridesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         
+        // Arricchisce i dati delle corse con i nomi dei parcheggi
         const ridesConDettagli = await Promise.all(
             rides.map(async (ride) => {
                 const [parcheggioPartenza, parcheggioArrivo] = await Promise.all([
@@ -522,7 +591,6 @@ app.get('/rides', async (req, res) => {
                         Promise.resolve([])
                 ]);
 
-                // converto il timestamp in una stringa ISO per il template
                 let startTimeString = ride.startTime;
                 if (ride.startTime && typeof ride.startTime.toDate === 'function') {
                     startTimeString = ride.startTime.toDate().toISOString();
@@ -557,6 +625,14 @@ app.get('/rides', async (req, res) => {
         });
     }
 });
+
+// --- Shop e Punti Fedeltà ---
+
+/**
+ * [GET] /shop
+ * Visualizza lo shop per riscattare i punti fedeltà.
+ * Richiede: Profilo Attivo.
+ */
 app.get('/shop', requireAttivo, async (req, res) => {
 	try {
 		const shopSnap = await admin.firestore().collection('shop').orderBy('credito', 'asc').get();
@@ -573,11 +649,11 @@ app.get('/shop', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /shop/redeem
+ * API per riscattare un pacchetto dallo shop usando i punti fedeltà.
+ */
 app.post('/shop/redeem', async (req, res) => {
-/*	if (!req.user) {
-		return res.status(401).json({ error: 'Devi essere loggato per riscattare' });
-	}*/
-	
 	try {
 		const { pacchettoId } = req.body;
 		const userRef = admin.firestore().collection('users').doc(req.user.uid);
@@ -591,7 +667,6 @@ app.post('/shop/redeem', async (req, res) => {
 		
 		const pacchetto = pacchettoSnap.data();
 		
-		// Recupero utente
 		const userSnap = await userRef.get();
 		if (!userSnap.exists) {
 			return res.status(404).json({ error: 'Utente non trovato' });
@@ -599,17 +674,14 @@ app.post('/shop/redeem', async (req, res) => {
 		
 		const userData = userSnap.data();
 		
-		// Controllo punti
 		if (userData.puntiFedelta < pacchetto.credito) {
 			return res.status(400).json({ error: 'Punti insufficienti per riscattare questo pacchetto' });
 		}
 		
-		// Aggiorno utente:
-		// - sottraggo i punti fedeltà
-		// - aggiungo credito al saldo
+		// Transazione: scala punti e aggiungi credito
 		await userRef.update({
 			puntiFedelta: userData.puntiFedelta - pacchetto.credito,
-			saldo: admin.firestore.FieldValue.increment(pacchetto.costo) // accredito €
+			saldo: admin.firestore.FieldValue.increment(pacchetto.costo)
 		});
 		
 		// Registro il riscatto
@@ -634,6 +706,12 @@ app.post('/shop/redeem', async (req, res) => {
 	}
 });
 
+// --- Autenticazione (Login/Register) ---
+
+/**
+ * [POST] /sessionLogin
+ * Crea un cookie di sessione a partire da un ID Token Firebase.
+ */
 app.post('/sessionLogin', async (req, res) => {
 	const idToken = req.body.idToken;
 	
@@ -641,8 +719,8 @@ app.post('/sessionLogin', async (req, res) => {
 		console.error('No ID token provided');
 		return res.status(400).json({ status: 'error', message: 'No ID token provided' });
 	}
-	// Creo un cookie di sessione che dura 1 giorno
-	const expiresIn = 60 * 60 * 24  * 1000;
+	
+	const expiresIn = 60 * 60 * 24  * 1000; // 1 giorno
 	
 	try {
 		console.log('Creating session cookie from ID token...');
@@ -662,6 +740,10 @@ app.post('/sessionLogin', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /login
+ * Pagina di login.
+ */
 app.get('/login', (req, res) => {
 	if (req.user) {
 		return res.redirect('/');
@@ -672,6 +754,10 @@ app.get('/login', (req, res) => {
 	});
 });
 
+/**
+ * [POST] /login
+ * Gestisce il login classico (email/password).
+ */
 app.post('/login', async (req, res) => {
 	const { email, password } = req.body;
 	
@@ -689,7 +775,6 @@ app.post('/login', async (req, res) => {
 			return res.redirect('/login');
 		}
 		
-		// Create session with ID token
 		const expiresIn = 60 * 60 * 24 * 1000;
 		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } = await createSessionCookie(user.idToken, expiresIn);
 		
@@ -709,6 +794,10 @@ app.post('/login', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /logout
+ * Effettua il logout cancellando il cookie di sessione.
+ */
 app.get('/logout', (req, res) => {
 	res.clearCookie('session', {
 		httpOnly: true,
@@ -719,6 +808,10 @@ app.get('/logout', (req, res) => {
 	res.redirect('/');
 });
 
+/**
+ * [GET] /register
+ * Pagina di registrazione.
+ */
 app.get('/register', (req, res) => {
 	if (req.user) {
 		return res.redirect('/');
@@ -729,11 +822,15 @@ app.get('/register', (req, res) => {
 	});
 });
 
+/**
+ * [POST] /register
+ * Gestisce la registrazione di un nuovo utente.
+ */
 app.post('/register', async (req, res) => {
 	const { name, email, password, confirmPassword } = req.body;
 	const errors = {};
 	
-	// Form validation
+	// Validazione form
 	if (!name) errors.name = 'Il nome è obbligatorio';
 	if (!email) errors.email = 'L\'email è obbligatoria';
 	if (!password) errors.password = 'La password è obbligatoria';
@@ -753,7 +850,6 @@ app.post('/register', async (req, res) => {
 		if (!success) {
 			console.error('Registration failed:', error);
 			
-			// Handle specific errors from auth.js
 			if (error.field) {
 				errors[error.field] = error.message;
 				req.session.errors = errors;
@@ -765,6 +861,7 @@ app.post('/register', async (req, res) => {
 			return res.redirect('/register');
 		}
 		
+		// Creazione documento utente in Firestore
 		await admin.firestore().collection('users').doc(user.uid).set({
 			nome: name,
 			email: email,
@@ -777,7 +874,7 @@ app.post('/register', async (req, res) => {
 		
 		console.log('User registered successfully, now logging in');
 		
-		// Use auth helper to login and get ID token
+		// Login automatico dopo registrazione
 		const loginResult = await loginUser(email, password);
 		
 		if (!loginResult.success) {
@@ -786,7 +883,6 @@ app.post('/register', async (req, res) => {
 			return res.redirect('/login');
 		}
 		
-		// Create session with ID token
 		const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
 		const { success: cookieSuccess, sessionCookie, cookieOptions, error: cookieError } =
 			await createSessionCookie(loginResult.user.idToken, expiresIn);
@@ -797,10 +893,7 @@ app.post('/register', async (req, res) => {
 			return res.redirect('/login');
 		}
 		
-		// Set the cookie
 		res.cookie('session', sessionCookie, cookieOptions);
-		
-		// Redirect to home page with success message
 		req.session.success = 'Account creato con successo! Benvenuto su MobiShare!';
 		return res.redirect('/');
 	} catch (error) {
@@ -811,7 +904,12 @@ app.post('/register', async (req, res) => {
 	}
 });
 
-// Endpoint di test MQTT
+// --- API MQTT e Test ---
+
+/**
+ * [GET] /api/test-mqtt
+ * Endpoint di test per verificare la connessione MQTT.
+ */
 app.get('/api/test-mqtt', async (req, res) => {
 	if (!mqttClient || !mqttClient.connected) {
 		return res.status(503).json({ error: 'Client MQTT non connesso' });
@@ -832,6 +930,10 @@ app.get('/api/test-mqtt', async (req, res) => {
 	});
 });
 
+/**
+ * [GET] /api/mqtt-token
+ * Genera un Custom Token per permettere al client frontend di connettersi a MQTT.
+ */
 app.get('/api/mqtt-token', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Non autenticato' });
@@ -848,10 +950,15 @@ app.get('/api/mqtt-token', async (req, res) => {
 	}
 });
 
+// --- Gestione Flotta e Manutenzione (Gestore) ---
 
+/**
+ * [GET] /stato-batteria-mezzi
+ * Dashboard per i gestori per monitorare lo stato delle batterie.
+ * Richiede: Ruolo Gestore.
+ */
 app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
     try {
-
 		if (!mqttClient || !mqttClient.connected) {
 			await connectMqttClient(req.user.uid, req.user.ruolo);
 		}
@@ -878,7 +985,6 @@ app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
             };
         });
         
-        // Ottieni l'ID del mezzo da modificare dal query parameter
         const editingMezzoId = req.query.edit || null;
         
         res.render('stato-batteria-mezzi', {
@@ -886,7 +992,7 @@ app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
             parcheggi, 
             error: null, 
             success: null,
-            editingMezzoId: editingMezzoId  // Passa questa variabile al template
+            editingMezzoId: editingMezzoId
         });
     } catch (e) {
         console.error('Errore stato-batteria-mezzi:', e);
@@ -900,7 +1006,11 @@ app.get('/stato-batteria-mezzi', requireGestore, async (req, res) => {
     }
 });
 
-// Route POST per aggiornare la batteria di un mezzo
+/**
+ * [POST] /aggiorna-batteria-mezzo
+ * Aggiorna manualmente il livello della batteria di un mezzo.
+ * Richiede: Ruolo Gestore.
+ */
 app.post('/aggiorna-batteria-mezzo', requireGestore, async (req, res) => {
     const { mezzoId, batteria } = req.body;
         
@@ -923,7 +1033,7 @@ app.post('/aggiorna-batteria-mezzo', requireGestore, async (req, res) => {
 
 		await new Promise(resolve => setTimeout(resolve, 1000));
 
-        // Invia comando MQTT per aggiornare lo stato IoT (opzionale)
+        // Invia comando MQTT per aggiornare lo stato IoT
         if (mqttClient && mqttClient.connected) {
             const comando = {
                 action: 'batteria',
@@ -944,7 +1054,6 @@ app.post('/aggiorna-batteria-mezzo', requireGestore, async (req, res) => {
                 res.redirect('/stato-batteria-mezzi');
             });
         } else {
-            // Se MQTT non è connesso, redirect comunque
             console.log('MQTT client non connesso, salto invio comando');
             req.session.success = `Batteria del mezzo ${mezzoId} aggiornata a ${batteriaValue}%`;
             res.redirect('/stato-batteria-mezzi');
@@ -957,6 +1066,10 @@ app.post('/aggiorna-batteria-mezzo', requireGestore, async (req, res) => {
     }
 });
 
+/**
+ * [GET] /products
+ * Pagina statica prodotti (mezzi).
+ */
 app.get('/products', (req, res) => {
 	res.render('mezzi', {
 		title: 'MobiShare - Prodotto',
@@ -964,6 +1077,11 @@ app.get('/products', (req, res) => {
 	});
 });
 
+/**
+ * [GET] /gestione-utenti-sospesi
+ * Dashboard per i gestori per visualizzare utenti sospesi.
+ * Richiede: Ruolo Gestore.
+ */
 app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
 	try {
 		const utenti = await firestoreHelpers.getWhere('users', 'stato_profilo', '==', 'sospeso');
@@ -980,6 +1098,11 @@ app.get('/gestione-utenti-sospesi', requireGestore, async(req, res) => {
 	}
 });
 
+/**
+ * [POST] /sblocca-utente
+ * Riattiva un utente sospeso.
+ * Richiede: Ruolo Gestore.
+ */
 app.post('/sblocca-utente', requireGestore, async (req, res) => {
 	const email = req.body.email;
 	try {
@@ -996,6 +1119,10 @@ app.post('/sblocca-utente', requireGestore, async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /compiti-tecnici
+ * Dashboard per i tecnici per visualizzare i danni segnalati.
+ */
 app.get('/compiti-tecnici', async (req, res) => {
 	try {
 		const [mezzi, danni] = await Promise.all([
@@ -1024,6 +1151,11 @@ app.get('/compiti-tecnici', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /stato-parcheggio
+ * Dashboard per i gestori per gestire parcheggi e flotta.
+ * Richiede: Ruolo Gestore.
+ */
 app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 	try {
 		const [mezzi, parcheggiSnapshot] = await Promise.all([
@@ -1048,6 +1180,12 @@ app.get('/stato-parcheggio', requireGestore, async (req, res) => {
 	}
 });
 
+// --- Gestione Parcheggi e Mezzi (CRUD) ---
+
+/**
+ * [POST] /aggiungi-parcheggio
+ * Crea un nuovo parcheggio.
+ */
 app.post('/aggiungi-parcheggio', async (req, res) => {
 
 	const capitalizeWords = (str) => {
@@ -1065,7 +1203,7 @@ app.post('/aggiungi-parcheggio', async (req, res) => {
 	}
 	
 	try {
-		// Trova ultimo id
+		// Trova ultimo id per autoincrement
 		const snapshot = await admin.firestore()
 			.collection('parcheggi')
 			.orderBy('id', 'desc')
@@ -1103,6 +1241,10 @@ app.post('/aggiungi-parcheggio', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /aggiungi-mezzo
+ * Aggiunge un nuovo veicolo alla flotta.
+ */
 app.post('/aggiungi-mezzo', async (req, res) => {
 	const { tipo, id_parcheggio } = req.body;
 	
@@ -1112,7 +1254,6 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 	}
 	
 	try {
-		// Calcolo id incrementale
 		const snapshot = await admin.firestore()
 			.collection('mezzi')
 			.orderBy('id', 'desc')
@@ -1152,6 +1293,10 @@ app.post('/aggiungi-mezzo', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /sposta-mezzo
+ * Sposta un veicolo da un parcheggio all'altro.
+ */
 app.post('/sposta-mezzo', async (req, res) => {
 	const { mezzo_id, parcheggio_destinazione } = req.body;
 	
@@ -1192,6 +1337,10 @@ app.post('/sposta-mezzo', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /modifica-parcheggio
+ * Aggiorna i dettagli di un parcheggio esistente.
+ */
 app.post('/modifica-parcheggio', async (req, res) => {
 	const { parcheggio_id } = req.body;
 
@@ -1252,6 +1401,10 @@ app.post('/modifica-parcheggio', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /elimina-parcheggio
+ * Rimuove un parcheggio (se vuoto).
+ */
 app.post('/elimina-parcheggio', async (req, res) => {
 	const { parcheggio_id } = req.body;
 	if (!parcheggio_id) {
@@ -1288,6 +1441,10 @@ app.post('/elimina-parcheggio', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /elimina-mezzo
+ * Rimuove un veicolo dalla flotta.
+ */
 app.post('/elimina-mezzo', async (req, res) => {
 	const { mezzo_id } = req.body;
 	if (!mezzo_id) {
@@ -1319,6 +1476,10 @@ app.post('/elimina-mezzo', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /gestione-credito-sospeso
+ * Permette a un utente sospeso di ricaricare il credito per sbloccarsi.
+ */
 app.post('/gestione-credito-sospeso',async (req, res) =>{
 	if (!req.user) {
 		return res.redirect('/login');
@@ -1346,9 +1507,14 @@ app.post('/gestione-credito-sospeso',async (req, res) =>{
 	}
 });
 
+// --- Gestione Corse ---
+
+/**
+ * [GET] /corsa-attiva
+ * Visualizza la pagina della corsa attualmente in corso.
+ * Richiede: Profilo Attivo.
+ */
 app.get('/corsa-attiva', requireAttivo, async (req, res) => {
-	//if (!req.user) return res.redirect('/login');
-	
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
 		const corsaAttiva = rides.find(ride => ride.status === 'attiva');
@@ -1372,6 +1538,11 @@ app.get('/corsa-attiva', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /avvia-corsa
+ * Pagina per selezionare un veicolo e iniziare una nuova corsa.
+ * Richiede: Profilo Attivo.
+ */
 app.get('/avvia-corsa', requireAttivo, async (req, res) => {
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'userId', '==', req.user.uid);
@@ -1408,6 +1579,10 @@ app.get('/avvia-corsa', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /avvia-corsa
+ * Avvia effettivamente la corsa, aggiorna lo stato del mezzo e invia comando MQTT.
+ */
 app.post('/avvia-corsa', async (req, res) => {
 	const { mezzoId, parcheggio } = req.body;
 	const uid = req.user.uid;
@@ -1451,6 +1626,7 @@ app.post('/avvia-corsa', async (req, res) => {
 			return res.redirect('/avvia-corsa');
 		}
 		
+		// Avvia corsa e aggiorna stato mezzo
 		await Promise.all([
 			admin.firestore().collection('rides').add({
 				userId: uid,
@@ -1470,6 +1646,7 @@ app.post('/avvia-corsa', async (req, res) => {
 			await connectMqttClient(uid, req.user.ruolo);
 		}
 		
+		// Invia comando sblocco via MQTT
 		const comando = {
 			action: 'in_uso',
 			mezzoId: Number(mezzoId),
@@ -1487,12 +1664,13 @@ app.post('/avvia-corsa', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /termina-corsa
+ * Termina la corsa attiva, calcola il costo provvisorio e porta allo stato di riepilogo.
+ * Richiede: Profilo Attivo.
+ */
 app.post('/termina-corsa', requireAttivo,async (req, res) => {
 	const uid = req.user?.uid;
-	
-	/*if (!uid) {
-		return res.redirect('/login');
-	}*/
 	
 	try {
 		const ridesAttive = await firestoreHelpers.getWhere('rides', 'userId', '==', uid);
@@ -1512,6 +1690,7 @@ app.post('/termina-corsa', requireAttivo,async (req, res) => {
 			firestoreHelpers.getWhere('mezzi', 'id', '==', corsaAttiva.mezzoId)
 		]);
 		
+		// Calcolo costo
 		let costo = 0;
 		if (tariffe.length > 0) {
 			const tariffa = tariffe[0];
@@ -1523,6 +1702,7 @@ app.post('/termina-corsa', requireAttivo,async (req, res) => {
 			}
 		}
 		
+		// Calcolo consumo batteria
 		let nuovaBatteria = null;
 		if (mezzi.length > 0) {
 			const mezzo = mezzi[0];
@@ -1576,6 +1756,10 @@ app.post('/termina-corsa', requireAttivo,async (req, res) => {
 	}
 });
 
+/**
+ * Gestisce la scadenza automatica di una corsa in stato di riepilogo.
+ * Se l'utente non conferma entro il tempo limite, il sistema completa o annulla la corsa.
+ */
 async function gestisciScadenzaCorsa(rideId) {
 	try {
 		const rideData = await firestoreHelpers.getDoc('rides', rideId);
@@ -1596,6 +1780,7 @@ async function gestisciScadenzaCorsa(rideId) {
 		console.log(`Assegnato parcheggio random: ${parcheggioRandom} per mezzo ${rideData.mezzoId}`);
 		
 		if (saldoUtente >= costo) {
+			// Saldo sufficiente: completa automaticamente
 			const saldoPostCorsa = Number((saldoUtente - costo).toFixed(2));
 			const puntiPostCorsa = Number(((user?.puntiFedelta || 0) + puntiGuadagnati).toFixed(2));
 			
@@ -1623,6 +1808,7 @@ async function gestisciScadenzaCorsa(rideId) {
 			
 			return true;
 		} else {
+			// Saldo insufficiente: sospendi utente
 			await firestoreHelpers.updateByNumericId('users', 'email', user.email, {
 				stato_profilo: 'sospeso',
 				numeroSospensioni: admin.firestore.FieldValue.increment(1)
@@ -1652,9 +1838,12 @@ async function gestisciScadenzaCorsa(rideId) {
 	}
 }
 
+/**
+ * [GET] /riepilogo-corsa
+ * Mostra il riepilogo della corsa terminata (costo, durata) e permette il pagamento.
+ * Richiede: Profilo Attivo.
+ */
 app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
-	//if (!req.user) return res.redirect('/login');
-	
 	const rideId = req.query.rideId;
 	if (!rideId) {
 		req.session.error = 'ID corsa non specificato';
@@ -1687,6 +1876,7 @@ app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
 			return res.redirect('/avvia-corsa');
 		}
 		
+		// Calcolo tempo rimanente per il pagamento
 		const riepilogoStartTime = rideData.endTime.toDate();
 		const now = new Date();
 		const tempoMassimoPerPagamento = 20;
@@ -1752,11 +1942,15 @@ app.get('/riepilogo-corsa', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /conferma-termine-corsa
+ * Finalizza la corsa: registra pagamento, feedback, danni e aggiorna saldo/punti.
+ * Richiede: Profilo Attivo.
+ */
 app.post('/conferma-termine-corsa', requireAttivo, async (req, res) => {
 	const { rideId, parcheggioArrivo, feedback, danni, dannoAltro } = req.body;
 	const uid = req.user?.uid;
 	
-	//if (!uid) return res.redirect('/login');
 	if (!rideId) {
 		req.session.error = 'ID corsa mancante';
 		return res.redirect('/avvia-corsa');
@@ -1892,6 +2086,10 @@ app.post('/conferma-termine-corsa', requireAttivo, async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /ricevuta-corsa
+ * Visualizza la ricevuta finale della corsa.
+ */
 app.get('/ricevuta-corsa', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 	
@@ -1964,6 +2162,10 @@ app.get('/ricevuta-corsa', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /danno-risolto
+ * Segna un danno come risolto e ripristina lo stato del mezzo se non ci sono altri danni.
+ */
 app.post('/danno-risolto', async (req, res) => {
 	const { dannoId, mezzoId } = req.body;
 	try {
@@ -1996,6 +2198,10 @@ app.post('/danno-risolto', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /feedback
+ * Visualizza tutti i feedback lasciati dagli utenti.
+ */
 app.get('/feedback', async(req, res) => {
 	try {
 		const rides = await firestoreHelpers.getWhere('rides', 'feedback', '!=', null);
@@ -2034,8 +2240,12 @@ app.get('/feedback', async(req, res) => {
 	}
 });
 
-/*
- IOT - MQTT
+// --- API IoT (Comandi Remoti) ---
+
+/**
+ * [POST] /iot/blocca-mezzo
+ * Invia comando MQTT per bloccare un mezzo.
+ * Richiede: Ruolo Gestore.
  */
 app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
 	const { mezzoId, redirectTo } = req.body;
@@ -2074,6 +2284,11 @@ app.post('/iot/blocca-mezzo', requireGestore, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /iot/sblocca-mezzo
+ * Invia comando MQTT per sbloccare un mezzo.
+ * Richiede: Ruolo Gestore.
+ */
 app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
 	const { mezzoId, redirectTo } = req.body;
 	if (!mezzoId) {
@@ -2111,6 +2326,10 @@ app.post('/iot/sblocca-mezzo', requireGestore, async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /prenota-mezzo
+ * API per prenotare un mezzo (verifica disponibilità e invia comando).
+ */
 app.post('/prenota-mezzo', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Devi essere loggato' });
@@ -2181,6 +2400,10 @@ app.post('/prenota-mezzo', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /create-payment-intent
+ * API Stripe per creare un intento di pagamento.
+ */
 app.post('/create-payment-intent', async (req, res) => {
 	if (!req.user) {
 		req.session.error = 'Utente non autenticato';
@@ -2214,6 +2437,12 @@ app.post('/create-payment-intent', async (req, res) => {
 	}
 });
 
+// --- Chatbot e AI ---
+
+/**
+ * [GET] /chatbot
+ * Pagina del chatbot di assistenza.
+ */
 app.get('/chatbot', async (req, res) => {
 	if (!req.user) return res.redirect('/login');
 
@@ -2223,7 +2452,11 @@ app.get('/chatbot', async (req, res) => {
 		user: req.user
 	});
 });
-// CV-EMBEDDING
+
+/**
+ * [POST] /api/verify-password
+ * Verifica la password dell'utente corrente (per operazioni sensibili).
+ */
 app.post('/api/verify-password', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2245,6 +2478,10 @@ app.post('/api/verify-password', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /api/face-recognition/register
+ * Registra il volto dell'utente inviando l'immagine al servizio Python.
+ */
 app.post('/api/face-recognition/register', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2300,6 +2537,10 @@ app.post('/api/face-recognition/register', async (req, res) => {
 	}
 });
 
+/**
+ * [POST] /api/face-recognition/verify
+ * Verifica l'identità dell'utente confrontando il volto con quello registrato.
+ */
 app.post('/api/face-recognition/verify', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2355,6 +2596,10 @@ app.post('/api/face-recognition/verify', async (req, res) => {
 	}
 });
 
+/**
+ * [GET] /api/face-recognition/status
+ * Restituisce lo stato della registrazione facciale dell'utente.
+ */
 app.get('/api/face-recognition/status', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2374,6 +2619,10 @@ app.get('/api/face-recognition/status', async (req, res) => {
 	}
 });
 
+/**
+ * [DELETE] /api/face-recognition/delete
+ * Elimina i dati biometrici dell'utente.
+ */
 app.delete('/api/face-recognition/delete', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2405,7 +2654,10 @@ app.delete('/api/face-recognition/delete', async (req, res) => {
 	}
 });
 
-//LLM
+/**
+ * [POST] /api/chatbot/query
+ * Invia una domanda al chatbot LLM e restituisce la risposta.
+ */
 app.post('/api/chatbot/query', async (req, res) => {
 	if (!req.user) {
 		return res.status(401).json({ error: 'Utente non autenticato' });
@@ -2434,7 +2686,13 @@ app.post('/api/chatbot/query', async (req, res) => {
 	}
 });
 
-//ML
+// Machine Learning (Predizioni)
+
+/**
+ * [GET] /api/predizioni/distribuzione-ottimale
+ * Ottiene suggerimenti sulla distribuzione ottimale dei veicoli.
+ * Richiede: Ruolo Gestore.
+ */
 app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, res) => {
     try {
         const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/park_suggestions');
@@ -2445,6 +2703,11 @@ app.get('/api/predizioni/distribuzione-ottimale', requireGestore, async (req, re
     }
 });
 
+/**
+ * [POST] /api/predizioni/addestra-modello
+ * Avvia il riaddestramento del modello di Machine Learning.
+ * Richiede: Ruolo Gestore.
+ */
 app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) => {
     try {
         const response = await axios.post(
@@ -2459,6 +2722,11 @@ app.post('/api/predizioni/addestra-modello', requireGestore, async (req, res) =>
     }
 });
 
+/**
+ * [GET] /api/predizioni/cache-status
+ * Verifica lo stato della cache delle predizioni.
+ * Richiede: Ruolo Gestore.
+ */
 app.get('/api/predizioni/cache-status', requireGestore, async (req, res) => {
     try {
         const response = await axios.get('http://localhost:7777/api/ai-bridge/ml-predictions/cache/status');
@@ -2487,12 +2755,12 @@ app.get('/api/predizioni/cache-status', requireGestore, async (req, res) => {
 });
 
 
-// LOOP check
+// Loop di controllo periodico per corse scadute
 setInterval(async () => {
 	try {
 		const corseInRiepilogo = await firestoreHelpers.getWhere('rides', 'status', '==', 'in_riepilogo');
 		const now = new Date();
-		const tempoMaxRiepilogoMs = 20 * 60 * 1000;
+		const tempoMaxRiepilogoMs = 20 * 60 * 1000; // 20 minuti
 		
 		for (const corsa of corseInRiepilogo) {
 			const scadenza = new Date(corsa.endTime.toDate().getTime() + tempoMaxRiepilogoMs);
@@ -2505,7 +2773,7 @@ setInterval(async () => {
 	} catch (err) {
 		console.error('Errore gestione corse scadute:', err);
 	}
-}, 30000);
+}, 30000); // Esegui ogni 30 secondi
 
 
 app.listen(port, () => {

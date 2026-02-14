@@ -1,3 +1,9 @@
+/**
+ * Script per la generazione di dati fittizzi utili alla creazione del modello di ML.
+ *
+ * (da eseguire solo solo se il database é già vuoto... esaurisce molto in fretta i limiti di firebase)
+ * @type {{FirebaseError: FirebaseError, database: ((app?: App) => database.Database) | database, FirebaseArrayIndexError: FirebaseArrayIndexError, machineLearning: ((app?: App) => machineLearning.MachineLearning) | machineLearning, storage: ((app?: App) => storage.Storage) | storage, app: app, remoteConfig: ((app?: App) => remoteConfig.RemoteConfig) | remoteConfig, messaging: ((app?: App) => messaging.Messaging) | messaging, instanceId: ((app?: App) => instanceId.InstanceId) | instanceId, AppOptions: AppOptions, securityRules: ((app?: App) => securityRules.SecurityRules) | securityRules, auth: ((app?: App) => auth.Auth) | auth, apps: (app.App | null)[], initializeApp(options?: AppOptions, name?: string): app.App, installations: ((app?: App) => installations.Installations) | installations, appCheck: ((app?: App) => appCheck.AppCheck) | appCheck, firestore: ((app?: App) => FirebaseFirestore.Firestore) | firestore, projectManagement: ((app?: App) => projectManagement.ProjectManagement) | projectManagement, SDK_VERSION: string, credential: credential, ServiceAccount: ServiceAccount, GoogleOAuthAccessToken: GoogleOAuthAccessToken}}
+ */
 const admin = require('firebase-admin');
 const path = require('path');
 const serviceAccount = require(path.join(__dirname, 'serviceAccountKey.json'));

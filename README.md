@@ -167,7 +167,24 @@ GOGGLE_API_KEY="AIza....."
     ```
     Il server sarà in ascolto su `http://localhost:7777`.
 
-### 5. Popolamento del Database e Addestramento Modello ML (Opzionale)
+### 5. Avvio Servizi IoT (MQTT e Emulatore)
+
+#### A. Avvio Broker MQTT
+Il broker gestisce la comunicazione tra server e dispositivi.
+```bash
+npm run mqtt
+```
+Il broker sarà attivo sulla porta `1883` (TCP) e `9001` (WebSocket).
+*Nota: Il comando `npm run dev` avvia contemporaneamente sia il server backend che il broker MQTT.*
+
+#### B. Avvio Emulatore Veicoli (Web Emulator)
+L'emulatore simula una flotta di veicoli connessi, permettendo di testare il monitoraggio e i comandi senza hardware reale.
+```bash
+npm run emulator
+```
+La dashboard dell'emulatore sarà accessibile su `http://localhost:3001`.
+
+### 6. Popolamento del Database e Addestramento Modello ML (Opzionale)
 
 #### A. Generazione Dati di Esempio
 Per generare dati fittizi (utenti, corse, mezzi), puoi utilizzare gli script di popolamento.

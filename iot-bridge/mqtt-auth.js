@@ -1,5 +1,16 @@
+/**
+ * Modulo di Autenticazione MQTT
+ * 
+ * Questo modulo gestisce la verifica delle credenziali per i client che si connettono
+ * al broker MQTT. Supporta due tipi di autenticazione:
+ * 1. Account di sistema statici (dashboard, emulatore, arduino) definiti in SYSTEM_ACCOUNTS.
+ * 2. Utenti reali autenticati tramite token Firebase (JWT).
+ */
+
 const admin = require('firebase-admin');
 
+// Definizione degli account di sistema predefiniti
+// Questi account hanno permessi speciali (ruolo 'server' o 'device')
 const SYSTEM_ACCOUNTS = {
 	dashboard: {
 		username: 'dashboard',
@@ -21,8 +32,17 @@ const SYSTEM_ACCOUNTS = {
 	}
 };
 
+/**
+ * Verifica le credenziali di un client MQTT.
+ * 
+ * @param {string} username - Nome utente fornito dal client.
+ * @param {string} password - Password o Token JWT fornito dal client.
+ * @returns {Promise<Object>} Oggetto contenente l'esito (success), uid e ruolo.
+ */
 async function verifyMqttAuth(username, password) {
 	try {
+		// 1. Controllo Account di Sistema
+		// Verifica se le credenziali corrispondono a uno degli account statici
 		for (const [key, account] of Object.entries(SYSTEM_ACCOUNTS)) {
 			if (username === account.username && password === account.password) {
 				console.log(`✅ System account authenticated: ${key}`);
@@ -34,11 +54,14 @@ async function verifyMqttAuth(username, password) {
 			}
 		}
 		
+		// 2. Controllo Utenti Firebase
+		// Se la password sembra un token JWT (inizia con 'eyJ'), tenta la verifica con Firebase Admin
 		if (password.startsWith('eyJ')) {
 			const decodedToken = await admin.auth().verifyIdToken(password);
 			
+			// Recupera il ruolo dell'utente dal database Firestore
 			const userDoc = await admin.firestore().collection('users').doc(decodedToken.uid).get();
-			let ruolo = 'utente'; // default
+			let ruolo = 'utente'; // Ruolo predefinito se non specificato
 			
 			if (userDoc.exists) {
 				ruolo = userDoc.data().ruolo || 'utente';
@@ -52,6 +75,7 @@ async function verifyMqttAuth(username, password) {
 				ruolo: ruolo
 			};
 		} else {
+			// Credenziali non valide o formato non riconosciuto
 			return { success: false, error: 'Invalid credentials format' };
 		}
 		
